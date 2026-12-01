@@ -52,7 +52,7 @@ export function initShopMain() {
   // renders products. The cross-origin Script error from the SDK can no
   // longer take down the whole page.
   var SUPA_URL='https://kibqjztozokohqmhqqqf.supabase.co';
-  var SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtpYnFqenRvem9rb2hxbWhxcXFmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMzQzNjIsImV4cCI6MjA4OTgxMDM2Mn0.J7qJUZhWXYf5b9oey4wXJkjdi66jomEMw_NeV9NWF7M';
+  var SUPA_KEY='sb_publishable_Eqa20kX-1ZsH4BC9xRmSbg_7iFcjPWo';
   var _sb = null;
   var _sbLoadPromise = null;
 
@@ -90,15 +90,14 @@ export function initShopMain() {
     // PostgREST resolves them as `authenticated` role (broader RLS access)
     // instead of `anon`. Falls back to the anon key if nobody is signed in.
     var jwt = getStoredJwt();
-    var bearer = jwt || SUPA_KEY;
+    var authH = jwt ? { 'Authorization': 'Bearer ' + jwt } : {};
     window._lastSbUrl = url;
     window._lastSbAuth = jwt ? 'user-jwt' : 'anon';
     var res = await fetch(url, {
-      headers: {
+      headers: Object.assign({
         'apikey': SUPA_KEY,
-        'Authorization': 'Bearer ' + bearer,
         'Accept': 'application/json'
-      }
+      }, authH)
     });
     window._lastSbStatus = res.status;
     // Stored JWT expired (PGRST303 / 401). Retry once with the anon key so
@@ -111,7 +110,6 @@ export function initShopMain() {
       res = await fetch(url, {
         headers: {
           'apikey': SUPA_KEY,
-          'Authorization': 'Bearer ' + SUPA_KEY,
           'Accept': 'application/json'
         }
       });

@@ -30,6 +30,7 @@
 // and SUPABASE_SERVICE_ROLE_KEY, which every function gets automatically.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { secretKey, publishableKey } from "../_shared/keys.ts"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -68,7 +69,7 @@ Deno.serve(async (req) => {
 
     // 1. Who is asking — a signed-in Sales Web admin, by the database's own rule.
     const authHeader = req.headers.get('Authorization') || ''
-    const asCaller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authHeader } } })
+    const asCaller = createClient(URL_, publishableKey(), { global: { headers: { Authorization: authHeader } } })
     const { data: userData } = await asCaller.auth.getUser()
     const caller = userData?.user
     if (!caller) return json({ error: 'not signed in' }, 401)
@@ -84,7 +85,7 @@ Deno.serve(async (req) => {
     if (!lookup && (!email || !EMAIL_RE.test(email))) return json({ error: 'Please enter a valid email address' }, 400)
     if (/@admin\.mjmnursery\.local$/i.test(email)) return json({ error: 'That is a walk-in placeholder address, not a real email' }, 400)
 
-    const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    const sb = createClient(URL_, secretKey())
 
     // 3. The target must be a customer. A staff or admin login is never
     //    changed from here — that is what User Access is for.

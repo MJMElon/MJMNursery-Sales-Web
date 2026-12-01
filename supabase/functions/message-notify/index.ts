@@ -25,6 +25,7 @@
 // name it exactly  message-notify , paste this file, Deploy.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { secretKey, publishableKey } from "../_shared/keys.ts"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -83,13 +84,13 @@ Deno.serve(async (req) => {
     if (!id) return json({ error: 'id required' }, 400)
     if (!['new', 'assigned', 'solved'].includes(event)) return json({ error: 'unknown event' }, 400)
 
-    const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    const sb = createClient(URL_, secretKey())
 
     // Who is asking. new comes from the storefront and needs nobody.
     let actorId: string | null = null
     let actorName = 'System'
     if (event !== 'new') {
-      const asCaller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') || '' } } })
+      const asCaller = createClient(URL_, publishableKey(), { global: { headers: { Authorization: req.headers.get('Authorization') || '' } } })
       const { data: userData } = await asCaller.auth.getUser()
       const caller = userData?.user
       if (!caller) return json({ error: 'not signed in' }, 401)

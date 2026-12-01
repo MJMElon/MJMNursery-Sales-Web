@@ -191,7 +191,8 @@ export async function promoteOrderToPaid(
   try {
     fetch(`${opts.supabaseUrl}/functions/v1/send-order-email`, {
       method: 'POST',
-      headers: { 'Authorization': `Bearer ${opts.serviceKey}`, 'Content-Type': 'application/json' },
+      headers: Object.assign({ 'apikey': opts.serviceKey, 'Content-Type': 'application/json' },
+        opts.serviceKey.startsWith('eyJ') ? { 'Authorization': `Bearer ${opts.serviceKey}` } : {}),
       body: JSON.stringify({ order_id: orderId }),
     }).then(async (r) => {
       if (!r.ok) console.error('send-order-email returned', r.status, await r.text())

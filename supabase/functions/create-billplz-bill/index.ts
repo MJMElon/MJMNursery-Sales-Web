@@ -15,6 +15,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import { billplzBaseUrl, toSen } from "../_shared/billplz.ts"
+import { secretKey, publishableKey } from "../_shared/keys.ts"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -51,8 +52,8 @@ serve(async (req) => {
     const BILLPLZ_API_KEY = Deno.env.get('BILLPLZ_API_KEY') || ''
     const BILLPLZ_COLLECTION_ID = Deno.env.get('BILLPLZ_COLLECTION_ID') || ''
     const supabaseUrl = Deno.env.get('SUPABASE_URL') || ''
-    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') || ''
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
+    const anonKey = publishableKey()
+    const serviceKey = secretKey()
     if (!BILLPLZ_API_KEY || !BILLPLZ_COLLECTION_ID || !supabaseUrl || !anonKey || !serviceKey) {
       console.error('create-billplz-bill: a secret is missing')
       return json({ error: 'Online payment is not available right now. Please choose offline payment.' }, 500)

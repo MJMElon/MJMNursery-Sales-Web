@@ -18,6 +18,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import { billplzBaseUrl, promoteOrderToPaid } from "../_shared/billplz.ts"
+import { secretKey, publishableKey } from "../_shared/keys.ts"
 
 // ── Billplz X-Signature verification ───────────────────────────────────────
 // Billplz signs the webhook body with HMAC-SHA256 using the X-Signature Key.
@@ -105,7 +106,7 @@ serve(async (req) => {
     if (!orderId) return new Response('No order reference', { status: 400 })
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL') || ''
-    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
+    const supabaseKey = secretKey()
     if (!supabaseUrl || !supabaseKey) {
       console.error('Supabase service-role env not configured')
       return new Response('Server misconfigured', { status: 500 })

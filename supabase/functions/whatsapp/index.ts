@@ -37,6 +37,7 @@
 // name it exactly  whatsapp , paste this file, Deploy.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { secretKey, publishableKey } from "../_shared/keys.ts"
 
 const GRAPH = 'https://graph.facebook.com/v25.0'
 
@@ -92,7 +93,7 @@ Deno.serve(async (req) => {
   try {
     const URL_ = Deno.env.get('SUPABASE_URL')!
     const authHeader = req.headers.get('Authorization') || ''
-    const asCaller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authHeader } } })
+    const asCaller = createClient(URL_, publishableKey(), { global: { headers: { Authorization: authHeader } } })
     const { data: userData } = await asCaller.auth.getUser()
     const caller = userData?.user
     if (!caller) return json({ error: 'not signed in' }, 401)
@@ -105,7 +106,7 @@ Deno.serve(async (req) => {
     const { data: allowed } = await asCaller.rpc(gate)
     if (allowed !== true) return json({ error: 'not allowed' }, 403)
 
-    const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    const sb = createClient(URL_, secretKey())
     const TOKEN = Deno.env.get('WHATSAPP_TOKEN') || ''
     const PHONE_ID = Deno.env.get('WHATSAPP_PHONE_NUMBER_ID') || ''
     const WABA = Deno.env.get('WHATSAPP_BUSINESS_ACCOUNT_ID') || ''

@@ -1061,11 +1061,16 @@ async function openNelosForIssue() {
       '<label class="msg-field-label">Title</label><input class="form-input" id="nl-title" value="' + esc(title) + '">' +
       '<label class="msg-field-label">Description</label><textarea class="form-input" id="nl-desc" rows="5">' + esc(desc) + '</textarea>' +
       '<div class="msg-nelos-grid">' +
-        '<div><label class="msg-field-label">Assigned to (system)</label><select class="form-input" id="nl-module">' + optList(mods, 'key', 'label', '— Choose —') + '</select></div>' +
-        '<div><label class="msg-field-label">Person in charge</label><select class="form-input" id="nl-person">' + optList(people, 'id', 'name', '— Nobody yet —') + '</select></div>' +
         '<div><label class="msg-field-label">Case category</label><select class="form-input" id="nl-cat">' + optList(cats, 'name', 'name', '— None —') + '</select></div>' +
         '<div><label class="msg-field-label">Priority</label><select class="form-input" id="nl-pri"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>' +
+        '<div><label class="msg-field-label">Assigned to (system)</label><select class="form-input" id="nl-module">' + optList(mods, 'key', 'label', '— Choose —') + '</select></div>' +
         '<div><label class="msg-field-label">Due date</label><input class="form-input" id="nl-due" type="date"></div>' +
+        '<div class="msg-nelos-pics"><label class="msg-field-label">Person in charge (up to 3)</label>' +
+          '<div class="msg-nelos-pic-row">' +
+            '<select class="form-input" id="nl-person"></select>' +
+            '<select class="form-input" id="nl-person2"></select>' +
+            '<select class="form-input" id="nl-person3"></select>' +
+          '</div><div class="msg-nelos-pic-note" id="nl-pic-note"></div></div>' +
       '</div>' +
       '<div style="font-size:12px;color:var(--ink3);margin-top:.5rem;">' + (photos.length ? photos.length + ' photo' + (photos.length > 1 ? 's' : '') + ' from the customer will be attached to the NELOS case.' : 'No photos to attach.') + '</div>' +
       '<div class="msg-nelos-foot"><button class="btn btn-outline" data-x>Cancel</button><button class="btn btn-primary" id="nl-go">Open NELOS case</button></div>' +
@@ -1074,10 +1079,57 @@ async function openNelosForIssue() {
   var close = function () { box.remove(); };
   box.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = close; });
   box.addEventListener('mousedown', function (e) { if (e.target === box) close(); });
+  // THE PEOPLE ARE THE SYSTEM'S: only those NELOS files under the chosen
+  // system (Case Handlers) are offered, never everybody.
+  var PIC_IDS = ['#nl-person', '#nl-person2', '#nl-person3'];
+  var PIC_BLANK = ['— Choose —', '+ 2nd PIC (optional)', '+ 3rd PIC (optional)'];
+  var inSystem = function (key) {
+    return people.filter(function (p) { return key && p.module === key; });
+  };
+  var fillPics = function () {
+    var key = box.querySelector('#nl-module').value;
+    var staff = inSystem(key);
+    PIC_IDS.forEach(function (sel, i) {
+      var el = box.querySelector(sel), keep = el.value;
+      el.innerHTML = '<option value="">' + (key ? (staff.length ? PIC_BLANK[i] : '— Nobody in this system —') : '— Choose a system first —') + '</option>' +
+        staff.map(function (p) { return '<option value="' + esc(p.id) + '">' + (p.seat_no ? '#' + p.seat_no + ' ' : '') + esc(p.name || p.email) + '</option>'; }).join('');
+      el.disabled = !staff.length;
+      if (staff.some(function (p) { return p.id === keep; })) el.value = keep;
+    });
+    var label = (mods.find(function (x) { return x.key === key; }) || {}).label || key;
+    box.querySelector('#nl-pic-note').textContent = !key ? ''
+      : staff.length ? staff.length + ' ' + (staff.length > 1 ? 'people handle' : 'person handles') + ' ' + label + ' in NELOS.'
+      : 'Nobody is set up for ' + label + ' on NELOS Case Handlers yet.';
+  };
+  var seatHolder = function (key, seat) {
+    if (!key || seat == null) return '';
+    var p = people.find(function (x) { return x.module === key && Number(x.seat_no) === Number(seat); });
+    return p ? p.id : '';
+  };
+  // Choosing the category says where it goes: its system, the PIC set on
+  // Case Routing (a person, or a seat resolved to whoever holds it), and
+  // the category priority and days to solve.
   box.querySelector('#nl-cat').onchange = function () {
-    var c = cats.find(function (x) { return x.name === this.value; }, this);
+    var name = this.value;
+    var c = cats.find(function (x) { return x.name === name; });
+    if (!c) return;
     var mod = box.querySelector('#nl-module');
-    if (c && c.module && !mod.value) mod.value = c.module;
+    if (c.module) { mod.value = c.module; fillPics(); }
+    var want = c.pic_user_id ? String(c.pic_user_id) : seatHolder(c.module, c.pic_seat_no);
+    var p1 = box.querySelector('#nl-person');
+    if (want && Array.prototype.some.call(p1.options, function (o) { return o.value === want; })) p1.value = want;
+    if (c.default_priority && /^(low|normal|high|urgent)$/.test(c.default_priority)) box.querySelector('#nl-pri').value = c.default_priority;
+    if (c.default_days != null && !box.querySelector('#nl-due').value) {
+      var d = new Date(); d.setDate(d.getDate() + Number(c.default_days));
+      box.querySelector('#nl-due').value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+  };
+  box.querySelector('#nl-module').onchange = fillPics;
+  fillPics();
+  var chosenPics = function () {
+    var out = [];
+    PIC_IDS.forEach(function (sel) { var v = box.querySelector(sel).value; if (v && out.indexOf(v) < 0) out.push(v); });
+    return out;
   };
   box.querySelector('#nl-go').onclick = async function () {
     var go = this;
@@ -1103,7 +1155,7 @@ async function openNelosForIssue() {
     var r = await sb.rpc('salesweb_open_nelos_case', {
       p_id: m.id, p_title: t, p_description: box.querySelector('#nl-desc').value,
       p_category: box.querySelector('#nl-cat').value || null, p_priority: box.querySelector('#nl-pri').value,
-      p_module: box.querySelector('#nl-module').value, p_assignee: box.querySelector('#nl-person').value || null,
+      p_module: box.querySelector('#nl-module').value, p_assignees: chosenPics().length ? chosenPics() : null,
       p_due: box.querySelector('#nl-due').value || null, p_photo_urls: urls.length ? urls : null,
     });
     if (r.error) { go.disabled = false; go.textContent = 'Open NELOS case'; toast('Error: ' + r.error.message, 'error'); return; }

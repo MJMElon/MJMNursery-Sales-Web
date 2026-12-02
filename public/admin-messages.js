@@ -318,7 +318,11 @@ function msgMilestonesHtml(m, events) {
     { label: 'Assigned PIC', at: assigned ? assigned.created_at : m.assigned_at, who: m.assigned_name || (assigned ? assigned.body.replace(/^Assigned to /, '').replace(/ \(.*\)$/, '') : '') },
     m.subject === 'Order Issue'
       ? { label: 'Solving (NELOS)', at: m.nelos_solved_at, who: m.nelos_case_no ? m.nelos_case_no + (m.nelos_solved_by ? ' · ' + m.nelos_solved_by : '') : '' }
-      : { label: 'Solving', at: firstNote && firstNote.created_at, who: firstNote && firstNote.actor_name },
+      : (function () {
+          var rep = events.find(function (e) { return e.kind === 'note' && msgReplyChannel(e.body); });
+          return rep ? { label: 'Replied', at: rep.created_at, who: (rep.actor_name ? rep.actor_name + ' · ' : '') + msgReplyChannel(rep.body) }
+                     : { label: 'Replied', at: null, who: '' };
+        })(),
     { label: m.status === 'Closed' ? 'Closed' : 'Solved', at: m.resolved_at, who: solvedEv && solvedEv.actor_name },
   ];
   // A step only counts once every step before it has happened.
@@ -354,7 +358,9 @@ function msgNotesHtml(events) {
     var isSolution = solution.indexOf(n) >= 0;
     return '<div class="msg-note-item' + (isSolution ? ' solution' : '') + '">' +
       '<div class="msg-note-head">' + msgWhen(n.created_at) + ' · ' + esc(n.actor_name || 'Staff') + (isSolution ? ' <span class="badge badge-green">How it was solved</span>' : '') + '</div>' +
-      '<div class="msg-note-body">' + esc(n.body) + '</div></div>';
+      '<div class="msg-note-body">' + (msgReplyChannel(n.body)
+        ? '<span class="badge badge-blue">Replied by ' + esc(msgReplyChannel(n.body)) + '</span> ' + esc(String(n.body).slice(String(n.body).indexOf(']') + 1).trim())
+        : esc(n.body)) + '</div></div>';
   }).join('') + '</div>';
 }
 
@@ -452,7 +458,11 @@ async function renderMessageDetail() {
         '<div class="msg-card">' +
           '<div class="msg-section-title"><span class="msg-num">5</span> Notes</div>' +
           msgNotesHtml(events) +
-          '<textarea class="form-input" id="mmsg-note" rows="3" placeholder="What was done or agreed, e.g. Called customer, replacing 50 seedlings on Friday"></textarea>' +
+          (m.subject === 'Order Issue' ? '' :
+            '<div class="msg-reply-by" id="mmsg-reply-by"><span class="msg-field-label" style="margin:0 .3rem 0 0;">Replied to the customer by</span>' +
+              MSG_REPLY_CHANNELS.map(function (c) { return '<button type="button" class="filter-chip" data-reply="' + c + '" onclick="pickReplyChannel(this)">' + c + '</button>'; }).join('') +
+            '</div>') +
+          '<textarea class="form-input" id="mmsg-note" rows="3" placeholder="' + (m.subject === 'Order Issue' ? 'What was done or agreed, e.g. Called customer, replacing 50 seedlings on Friday' : 'What you replied or what needs action, e.g. Sent the invoice again, customer confirmed') + '"></textarea>' +
           '<div class="msg-note-actions">' +
             '<button class="btn btn-outline" id="mmsg-save-note" onclick="saveMessageNote()">Save Note</button>' +
           '</div>' +
@@ -596,6 +606,7 @@ async function saveMessageNote() {
   var el = document.getElementById('mmsg-note');
   var text = (el.value || '').trim();
   if (!text) { toast('Write the note first', 'error'); el.focus(); return; }
+  text = msgWithReply(text);
   var btn = document.getElementById('mmsg-save-note'); btn.disabled = true; btn.textContent = 'Saving…';
   var n = await insertMessageNote(m, text);
   if (n.error) { toast('Error: ' + n.error.message, 'error'); btn.disabled = false; btn.textContent = 'Save Note'; return; }
@@ -612,6 +623,7 @@ async function solveMessageCase() {
   var text = (el.value || '').trim();
   if (!text) { toast('Write in Notes how the case was solved, then press Solve Case', 'error'); el.scrollIntoView({ block: 'center' }); el.focus(); return; }
   if (!confirm('Mark ' + m.ref + ' as solved?\n\nThe customer' + (m.email ? ' (' + m.email + ')' : '') + ' and the people ticked for "Case solved" will be told.')) return;
+  text = msgWithReply(text);
   var btn = document.getElementById('mmsg-solve'); btn.disabled = true; btn.textContent = 'Solving…';
   var n = await insertMessageNote(m, text);
   if (n.error) { toast('Error: ' + n.error.message, 'error'); btn.disabled = false; btn.textContent = '✓ Solve Case'; return; }
@@ -1099,4 +1111,30 @@ async function openNelosForIssue() {
     toast('NELOS case ' + r.data + ' opened' + (failed ? ' (' + failed + ' photo' + (failed > 1 ? 's' : '') + ' could not be attached)' : ''), failed ? 'error' : undefined);
     await reloadCurrentMessage();
   };
+}
+
+
+// ── How the customer was replied to (every topic but Order Issue) ────
+// A note is written with the channel in front, "[Replied by WhatsApp] ...",
+// so it is in the timeline and the notes with no new column. The first such
+// note is the Replied step on the case timeline.
+var MSG_REPLY_CHANNELS = ['Phone call', 'WhatsApp', 'Email'];
+function pickReplyChannel(btn) {
+  var on = !btn.classList.contains('active');
+  document.querySelectorAll('#mmsg-reply-by [data-reply]').forEach(function (b) { b.classList.remove('active'); });
+  if (on) btn.classList.add('active');
+}
+function msgReplyPicked() {
+  var b = document.querySelector('#mmsg-reply-by [data-reply].active');
+  return b ? b.getAttribute('data-reply') : '';
+}
+function msgWithReply(text) {
+  var c = msgReplyPicked();
+  return c ? '[Replied by ' + c + '] ' + text : text;
+}
+function msgReplyChannel(body) {
+  var b = String(body || '');
+  if (b.indexOf('[Replied by ') !== 0) return '';
+  var end = b.indexOf(']');
+  return end > 0 ? b.slice(12, end) : '';
 }

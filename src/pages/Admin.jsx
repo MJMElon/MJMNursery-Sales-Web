@@ -274,9 +274,14 @@ export default function Admin() {
                     <div className="filter-bar">
                       <input className="filter-input" id="message-search" placeholder="Search ref, name, phone, order #, message..." onInput={(e) => { window.renderMessagesTable(); }} />
                       <select className="filter-select" id="message-kind" onChange={(e) => { window.renderMessagesTable(); }}>
-                        <option value="">All Types</option>
-                        <option value="complaint">Order Matters</option>
-                        <option value="enquiry">Other Enquiries</option>
+                        <option value="">All Topics</option>
+                        <option value="Order Issue">Order Issue</option>
+                        <option value={'Billing & Payments'}>Billing &amp; Payments</option>
+                        <option value={'Website & Account Support'}>Website &amp; Account Support</option>
+                        <option value={'Feedback & Suggestions'}>Feedback &amp; Suggestions</option>
+                        <option value="General Enquiry">General Enquiry</option>
+                        <option value="Order Matters">Order Matters (old form)</option>
+                        <option value="Other Enquiries">Other Enquiries (old form)</option>
                         </select>
                       </div>
                     <div className="filter-bar" style={{ marginTop: '-.3rem' }}>

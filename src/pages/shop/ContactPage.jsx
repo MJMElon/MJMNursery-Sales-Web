@@ -86,28 +86,38 @@ export default function ContactPage() {
                 <label htmlFor="cf-email">Email Address <span className="cf-optional">(optional)</span></label>
                 <input type="email" id="cf-email" name="email" placeholder="your@email.com" maxLength={200} />
               </div>
-              <div className="form-row">
+              <div className="form-group">
+                <label htmlFor="cf-subject">Topic <span className="cf-req">*</span></label>
+                <select id="cf-subject" name="subject" defaultValue="" onChange={() => window.contactSubjectChanged && window.contactSubjectChanged()}>
+                  <option value="">Select a topic...</option>
+                  <option value="Order Issue">Order Issue (Missing seedlings, damaged items, returns &amp; exchanges)</option>
+                  <option value={'Billing & Payments'}>Billing &amp; Payments (Invoices, refunds, or payment questions)</option>
+                  <option value={'Website & Account Support'}>Website &amp; Account Support (Login issues, account help, or website errors)</option>
+                  <option value={'Feedback & Suggestions'}>Feedback &amp; Suggestions (Comments on our plants, service, or website experience)</option>
+                  <option value="General Enquiry">General Enquiry (Plant care questions, stock availability, or other topics)</option>
+                </select>
+              </div>
+              {/* Each topic asks for what it needs: contactSubjectChanged in
+                  main.js shows these. Order Issue: order, DO and photos.
+                  Billing: order. The rest: the message only. */}
+              <div className="form-row" id="cf-order-row" style={css('display:none;')}>
                 <div className="form-group">
-                  <label htmlFor="cf-subject">Subject</label>
-                  <select id="cf-subject" name="subject" defaultValue="" onChange={() => window.contactSubjectChanged && window.contactSubjectChanged()}>
-                    <option value="">Select a topic...</option>
-                    <option>Order Matters</option>
-                    <option>Other Enquiries</option>
-                  </select>
+                  <label htmlFor="cf-order">Order Number <span className="cf-req">*</span></label>
+                  <input type="text" id="cf-order" name="order_number" placeholder="e.g. K3M7B0" maxLength={60} />
                 </div>
-                <div className="form-group">
-                  <label htmlFor="cf-order">Order Number <span className="cf-optional">(optional)</span></label>
-                  <input type="text" id="cf-order" name="order_number" placeholder="e.g. #K3M7B0" maxLength={60} />
+                <div className="form-group" id="cf-do-group" style={css('display:none;')}>
+                  <label htmlFor="cf-do">DO Number <span className="cf-req">*</span></label>
+                  <input type="text" id="cf-do" name="do_number" placeholder="e.g. DO-K3M7B001" maxLength={60} />
                 </div>
               </div>
               <div className="form-group">
-                <label htmlFor="cf-message">Message</label>
+                <label htmlFor="cf-message">Message <span className="cf-req">*</span></label>
                 <textarea id="cf-message" name="message" placeholder="Tell us more about your enquiry..." maxLength={5000} required></textarea>
               </div>
-              <div className="form-group">
-                <label htmlFor="cf-photo">Photo <span className="cf-optional">(optional)</span></label>
-                <input type="file" id="cf-photo" name="photo" accept="image/*" className="cf-photo" />
-                <div className="cf-hint" id="cf-photo-hint">A photo helps us understand the problem, e.g. damaged seedlings.</div>
+              <div className="form-group" id="cf-photo-group" style={css('display:none;')}>
+                <label htmlFor="cf-photo">Photos <span className="cf-req">*</span> <span className="cf-optional">(up to 5)</span></label>
+                <input type="file" id="cf-photo" name="photo" accept="image/*" multiple className="cf-photo" onChange={() => window.contactPhotosChanged && window.contactPhotosChanged()} />
+                <div className="cf-hint" id="cf-photo-hint">Please attach photos of the seedlings or items, up to 5.</div>
               </div>
               {/* Honeypot: hidden from people, filled in by bots. */}
               <div className="cf-hp" aria-hidden="true">

@@ -1106,12 +1106,26 @@ export function initShopMain() {
     }catch(e){ /* prefill is a convenience only */ }
   }
 
+  // Each topic asks for what it needs (the database asks the same again in
+  // salesweb_submit_case): Order Issue the order number, the DO number and
+  // 1 to 5 photos, Billing & Payments the order number, the rest only the
+  // message.
+  var CONTACT_PHOTO_LIMIT = 5;
   function contactSubjectChanged(){
-    var s=document.getElementById('cf-subject'), h=document.getElementById('cf-photo-hint');
-    if(!s||!h) return;
-    h.textContent = s.value==='Order Matters'
-      ? 'Please attach a photo if you can — it helps us sort out your order faster.'
-      : 'A photo helps us understand the problem, e.g. damaged seedlings.';
+    var s=document.getElementById('cf-subject'); if(!s) return;
+    var v=s.value, issue=v==='Order Issue', bill=v==='Billing & Payments';
+    var show=function(id,on){ var el=document.getElementById(id); if(el) el.style.display=on?'':'none'; };
+    show('cf-order-row', issue||bill);
+    show('cf-do-group', issue);
+    show('cf-photo-group', issue);
+  }
+  function contactPhotosChanged(){
+    var el=document.getElementById('cf-photo'), h=document.getElementById('cf-photo-hint');
+    if(!el||!h) return;
+    var n=el.files?el.files.length:0;
+    h.textContent = n>CONTACT_PHOTO_LIMIT ? ('You picked '+n+' photos. Please choose up to '+CONTACT_PHOTO_LIMIT+'.')
+      : n ? (n+' photo'+(n>1?'s':'')+' selected.') : 'Please attach photos of the seedlings or items, up to 5.';
+    h.style.color = n>CONTACT_PHOTO_LIMIT ? '#b91c1c' : '';
   }
 
   // Phone photos are often larger than the 5 MB limit. Shrink to 1600px
@@ -1149,19 +1163,28 @@ export function initShopMain() {
     errEl.style.display='none';
 
     var v=function(id){ var el=document.getElementById(id); return el ? el.value.trim() : ''; };
-    var name=v('cf-name'), phone=v('cf-phone'), email=v('cf-email'), subject=v('cf-subject'), order=v('cf-order'), message=v('cf-message');
-    var photoEl=document.getElementById('cf-photo'), photo=photoEl && photoEl.files && photoEl.files[0];
+    var name=v('cf-name'), phone=v('cf-phone'), email=v('cf-email'), subject=v('cf-subject'), order=v('cf-order'), doNo=v('cf-do'), message=v('cf-message');
+    var photoEl=document.getElementById('cf-photo');
+    var photos=photoEl && photoEl.files ? Array.prototype.slice.call(photoEl.files) : [];
+    var issue=subject==='Order Issue', bill=subject==='Billing & Payments';
 
     var digits=phone.replace(/\D/g,'');
     // Order numbers are 6 characters (e.g. K3M7B0). Customers copy them
     // with the # and in any case; store the bare upper-case number so the
     // admin "find order" search matches.
     order=order.replace(/[#\s]/g,'').toUpperCase();
+    doNo=doNo.replace(/\s/g,'').toUpperCase();
     if(!name) return showErr('Please enter your name.');
     if(digits.length<9 || digits.length>15) return showErr('Please enter a valid phone number — we will contact you on WhatsApp.');
     if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showErr('Please check your email address, or leave it empty.');
     if(!subject) return showErr('Please select a topic.');
+    if((issue||bill) && !order) return showErr('Please enter your order number.');
+    if(issue && !doNo) return showErr('Please enter the DO number.');
     if(!message) return showErr('Please write your message.');
+    if(issue && !photos.length) return showErr('Please attach at least one photo.');
+    if(photos.length>CONTACT_PHOTO_LIMIT) return showErr('Please choose up to '+CONTACT_PHOTO_LIMIT+' photos.');
+    if(!issue){ photos=[]; doNo=''; }
+    if(!issue && !bill) order='';
 
     var done=function(ref, signedIn){
       var box=document.getElementById('cf-done');
@@ -1188,22 +1211,22 @@ export function initShopMain() {
       var signedIn=shopSignedIn();
       var client=signedIn ? _sb : guestClient();
 
-      var photoPath=null;
-      if(photo){
-        btn.textContent='Uploading photo…';
-        var file=await shrinkContactPhoto(photo);
-        if(file.size>CONTACT_PHOTO_MAX) return showErr('That photo is larger than 5 MB. Please choose a smaller one, or send it to us on WhatsApp.');
+      var paths=[];
+      for(var pi=0; pi<photos.length; pi++){
+        btn.textContent='Uploading photo '+(pi+1)+' of '+photos.length+'…';
+        var file=await shrinkContactPhoto(photos[pi]);
+        if(file.size>CONTACT_PHOTO_MAX) return showErr('Photo '+(pi+1)+' is larger than 5 MB. Please choose a smaller one, or send it to us on WhatsApp.');
         var ext=(file.type==='image/jpeg')?'jpg':((file.name||'').split('.').pop()||'jpg').toLowerCase().slice(0,5);
         var path='incoming/'+contactUuid()+'.'+ext;
         var up=await client.storage.from('contact-message-photos').upload(path, file, {contentType:file.type||'image/jpeg', upsert:false});
-        if(up.error) return showErr('We could not upload your photo ('+escContact(up.error.message)+'). Remove it and try again, or send it to us on WhatsApp.');
-        photoPath=path;
-        btn.textContent='Sending…';
+        if(up.error) return showErr('We could not upload photo '+(pi+1)+' ('+escContact(up.error.message)+'). Remove it and try again, or send it to us on WhatsApp.');
+        paths.push(path);
       }
+      btn.textContent='Sending…';
 
-      var res=await client.rpc('salesweb_submit_message',{
+      var res=await client.rpc('salesweb_submit_case',{
         p_name:name, p_email:email, p_phone:phone, p_subject:subject, p_message:message,
-        p_order_number:order||null, p_photo_path:photoPath
+        p_order_number:order||null, p_do_number:doNo||null, p_photo_paths:paths.length?paths:null
       });
       if(res.error) return showErr(escContact(res.error.message)+'<br><span style="font-size:12px">You can also reach us on <a href="https://wa.me/601129337889" target="_blank" rel="noopener">WhatsApp</a> or call 085-419907.</span>');
       var row=Array.isArray(res.data)?res.data[0]:res.data;
@@ -4504,7 +4527,7 @@ export function initShopMain() {
     // information page
     switchPolicyTab,
     // contact page
-    submitContactForm, contactSubjectChanged, resetContactForm, pClaimMessage,
+    submitContactForm, contactSubjectChanged, contactPhotosChanged, resetContactForm, pClaimMessage,
     // calculator (form inputs + generated result card)
     calcSeedlings, shareCalcToWhatsApp, addCalcToCart, addCalcToCartAndQuote,
     // quotation (form inputs + generated empty-state)

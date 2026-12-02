@@ -98,7 +98,7 @@ async function loadMessages() {
   if (!host) return;
   if (!MSG_ROWS.length) host.innerHTML = '<div class="loading">Loading messages...</div>';
   var res = await sb.from('salesweb_messages')
-    .select('id,ref,user_id,name,email,phone,subject,kind,message,order_number,photo_path,status,handler_id,assigned_user_id,assigned_name,assigned_phone,assigned_at,wa_status,wa_sent_at,wa_detail,read_at,resolved_at,created_at')
+    .select('*')
     .order('created_at', { ascending: false })
     .limit(1000);
   if (res.error) { msgMissingTable(res.error); return; }
@@ -122,7 +122,7 @@ function renderMessageStats() {
   el.innerHTML =
     '<div class="stat-box"><div class="stat-body"><div class="stat-label">New</div><div class="stat-val" style="color:var(--amber);">' + cNew + '</div></div></div>' +
     '<div class="stat-box"><div class="stat-body"><div class="stat-label">In Progress</div><div class="stat-val" style="color:#1d4ed8;">' + cProg + '</div></div></div>' +
-    '<div class="stat-box"><div class="stat-body"><div class="stat-label">Open Order Matters</div><div class="stat-val" style="color:var(--red);">' + cComp + '</div></div></div>' +
+    '<div class="stat-box"><div class="stat-body"><div class="stat-label">Open Order Issues</div><div class="stat-val" style="color:var(--red);">' + cComp + '</div></div></div>' +
     '<div class="stat-box"><div class="stat-body"><div class="stat-label">Solved This Month</div><div class="stat-val green">' + cDone + '</div></div></div>';
 
   var setCount = function (id, n) { var c = document.getElementById(id); if (!c) return; if (n) { c.textContent = n; c.setAttribute('data-count', n); } else { c.textContent = ''; c.removeAttribute('data-count'); } };
@@ -147,7 +147,9 @@ function renderMessagesTable() {
   var rows = MSG_ROWS.filter(function (m) {
     if (MSG_VIEW === 'open' && !msgIsOpen(m)) return false;
     if (MSG_VIEW !== 'open' && MSG_VIEW !== 'all' && m.status !== MSG_VIEW) return false;
-    if (kind && m.kind !== kind) return false;
+    // The topic filter. Old messages carry the two topics the form had
+    // before (Order Matters, Other Enquiries), so those still filter.
+    if (kind && m.subject !== kind) return false;
     if (q) {
       var hay = [m.ref, m.name, m.email, m.phone, m.subject, m.order_number, m.message, m.assigned_name].join(' ').toLowerCase();
       if (hay.indexOf(q) < 0) return false;
@@ -190,7 +192,8 @@ function renderMessagesTable() {
         '<td><div style="font-weight:600;">' + esc(m.name) + (m.user_id ? ' <span class="badge badge-blue" title="Sent while logged in to a customer account">member</span>' : '') + '</div>' +
           '<div style="font-size:11px;color:var(--ink4);">' + esc(m.phone || m.email) + '</div></td>' +
         '<td>' + (isComp ? '<span class="badge badge-red">' + esc(m.subject) + '</span> ' : '<span style="font-weight:600;">' + esc(m.subject) + '</span>') +
-          (m.photo_path ? ' <span title="Photo attached">📷</span>' : '') +
+          (m.photo_path ? ' <span title="Photo attached">📷' + ((m.photo_paths || []).length > 1 ? (m.photo_paths || []).length : '') + '</span>' : '') +
+          (m.subject === 'Order Issue' ? msgIssueChip(m) : '') +
           '<div style="font-size:11px;color:var(--ink4);max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(preview) + '</div></td>' +
         '<td style="font-size:12px;">' + (m.assigned_name ? esc(m.assigned_name) : '<span style="color:var(--ink4);">—</span>') + '</td>' +
         '<td style="white-space:nowrap;">' + msgRaisedDays(m) + '</td>' +
@@ -313,7 +316,9 @@ function msgMilestonesHtml(m, events) {
   var steps = [
     { label: 'Case Received', at: m.created_at, who: m.name },
     { label: 'Assigned PIC', at: assigned ? assigned.created_at : m.assigned_at, who: m.assigned_name || (assigned ? assigned.body.replace(/^Assigned to /, '').replace(/ \(.*\)$/, '') : '') },
-    { label: 'Solving', at: firstNote && firstNote.created_at, who: firstNote && firstNote.actor_name },
+    m.subject === 'Order Issue'
+      ? { label: 'Solving (NELOS)', at: m.nelos_solved_at, who: m.nelos_case_no ? m.nelos_case_no + (m.nelos_solved_by ? ' · ' + m.nelos_solved_by : '') : '' }
+      : { label: 'Solving', at: firstNote && firstNote.created_at, who: firstNote && firstNote.actor_name },
     { label: m.status === 'Closed' ? 'Closed' : 'Solved', at: m.resolved_at, who: solvedEv && solvedEv.actor_name },
   ];
   // A step only counts once every step before it has happened.
@@ -335,7 +340,7 @@ function msgMilestonesHtml(m, events) {
 // right above where the next one is typed. The note saved with Solve
 // Case is marked as how the case was solved.
 function msgNotesHtml(events) {
-  var notes = events.filter(function (e) { return e.kind === 'note'; });
+  var notes = events.filter(function (e) { return e.kind === 'note' || e.kind === 'nelos'; });
   if (!notes.length) return '<div class="msg-notes-empty">No notes yet.</div>';
   // For each time it was solved, the last note saved just before it.
   var solution = [];
@@ -418,6 +423,7 @@ async function renderMessageDetail() {
           '<div class="msg-section-title"><span class="msg-num">2</span> Message</div>' +
           '<div style="margin-bottom:.5rem;"><span class="badge ' + (m.kind === 'complaint' ? 'badge-red' : 'badge-blue') + '">' + esc(m.subject) + '</span>' +
             ' <span style="font-size:11px;color:var(--ink4);">' + msgWhen(m.created_at) + '</span></div>' +
+          (m.do_number ? '<div style="font-size:12px;margin-bottom:.4rem;"><span style="color:var(--ink4);">DO number:</span> <strong>' + esc(m.do_number) + '</strong></div>' : '') +
           '<div class="msg-text">' + esc(m.message) + '</div>' +
           '<div id="mmsg-photo"></div>' +
         '</div>' +
@@ -436,6 +442,7 @@ async function renderMessageDetail() {
           (lastEmail ? '<div class="msg-wa ' + (/Not emailed:/.test(lastEmail.body) ? 'msg-wa-warn' : 'msg-wa-ok') + '">' + esc(lastEmail.body) + ' <span style="opacity:.7;">(' + msgWhen(lastEmail.created_at) + ')</span></div>' : '') +
           waLine +
         '</div>' +
+        (m.subject === 'Order Issue' ? msgIssueCardHtml(m) : '') +
         // ④ Timeline
         '<div class="msg-card">' +
           '<div class="msg-section-title"><span class="msg-num">4</span> Case Timeline</div>' +
@@ -464,13 +471,17 @@ async function renderMessageDetail() {
     (solved ? '<button class="btn btn-outline" onclick="closeMessageModal()">Close</button>'
             : '<button class="btn btn-primary msg-solve-btn" id="mmsg-solve" onclick="solveMessageCase()">✓ Solve Case</button>');
 
-  if (m.photo_path) {
-    var s = await sb.storage.from(MSG_PHOTO_BUCKET).createSignedUrl(m.photo_path, 3600);
+  var paths = msgPhotoPaths(m);
+  if (paths.length) {
     var ph = document.getElementById('mmsg-photo');
+    var urls = await Promise.all(paths.map(function (pth) {
+      return sb.storage.from(MSG_PHOTO_BUCKET).createSignedUrl(pth, 3600).then(function (r) { return r.data && r.data.signedUrl; }, function () { return null; });
+    }));
     if (ph && MSG_CURRENT === m) {
-      ph.innerHTML = s.data && s.data.signedUrl
-        ? '<a href="' + s.data.signedUrl + '" target="_blank" rel="noopener"><img src="' + s.data.signedUrl + '" alt="Photo from customer" class="msg-photo"></a>'
-        : '<div style="font-size:12px;color:var(--red);margin-top:.6rem;">Photo could not be loaded: ' + esc(s.error && s.error.message || '') + '</div>';
+      ph.innerHTML = '<div class="msg-photos">' + urls.map(function (u, i) {
+        return u ? '<a href="' + u + '" target="_blank" rel="noopener"><img src="' + u + '" alt="Photo ' + (i + 1) + ' from customer" class="msg-photo"></a>'
+                 : '<div style="font-size:12px;color:var(--red);">Photo ' + (i + 1) + ' could not be loaded</div>';
+      }).join('') + '</div>';
     }
   }
 }
@@ -936,3 +947,156 @@ document.addEventListener('click', function (e) {
   var box = document.getElementById('mms-pic-results');
   if (box && box.style.display !== 'none' && !e.target.closest('.msg-pic-search')) box.style.display = 'none';
 });
+
+
+// ── Order Issue: NELOS, approve or reject, the EX replacement AL ─────
+// The rules live in the database (supabase/migrations/order_issue_cases.sql):
+// salesweb_open_nelos_case, salesweb_decide_order_issue, and the triggers
+// that tick the NELOS step and solve the case once the EX AL is collected.
+// This file only draws them and calls them.
+
+function msgPhotoPaths(m) {
+  var list = (m.photo_paths && m.photo_paths.length) ? m.photo_paths.slice() : (m.photo_path ? [m.photo_path] : []);
+  return list.filter(function (x, i) { return x && list.indexOf(x) === i; });
+}
+
+function msgIssueChip(m) {
+  if (m.issue_decision === 'approved') return ' <span class="badge badge-green" title="Replacement AL">' + esc(m.ex_al_number || 'Approved') + (m.collected_at ? ' ✓' : '') + '</span>';
+  if (m.issue_decision === 'rejected') return ' <span class="badge badge-gray">Rejected</span>';
+  return '';
+}
+
+function msgIssueCardHtml(m) {
+  var nelos = m.nelos_case_id
+    ? '<div class="msg-issue-row"><span class="msg-issue-tick' + (m.nelos_solved_at ? ' done' : '') + '">' + (m.nelos_solved_at ? '✓' : '…') + '</span>' +
+        '<div><strong>NELOS case ' + esc(m.nelos_case_no || String(m.nelos_case_id)) + '</strong>' +
+        '<div style="font-size:12px;color:var(--ink3);">' + (m.nelos_solved_at ? 'Solved ' + msgWhen(m.nelos_solved_at) + (m.nelos_solved_by ? ' by ' + esc(m.nelos_solved_by) : '') : 'Open in NELOS, not solved yet') + '</div></div></div>'
+    : '<div class="msg-issue-row"><span class="msg-issue-tick">1</span><div style="flex:1;">Not linked to NELOS yet.' +
+        '<div style="margin-top:.4rem;"><button class="btn btn-outline btn-sm" id="mmsg-nelos-btn" onclick="openNelosForIssue()">Open a NELOS case</button></div></div></div>';
+
+  var dec;
+  if (m.issue_decision === 'approved') {
+    dec = '<div class="msg-issue-row"><span class="msg-issue-tick done">✓</span><div><strong>Approved</strong> · replace ' + (m.issue_qty || 0) + ' seedlings' +
+      '<div style="font-size:12px;color:var(--ink3);">Replacement AL <strong>' + esc(m.ex_al_number || '') + '</strong>' +
+      (m.issue_decided_by ? ' · ' + esc(m.issue_decided_by) : '') + (m.issue_decided_at ? ' · ' + msgWhen(m.issue_decided_at) : '') + '</div>' +
+      '<div style="font-size:12px;margin-top:.2rem;' + (m.collected_at ? 'color:var(--green);' : 'color:var(--amber);') + '">' +
+      (m.collected_at ? 'Seedlings collected on ' + fmtDate(m.collected_at) + '. Case solved automatically.' : 'Waiting for the customer to collect. The case solves itself once all are on a DO.') +
+      '</div></div></div>';
+  } else {
+    dec = (m.issue_decision === 'rejected'
+        ? '<div class="msg-issue-row"><span class="msg-issue-tick rej">✕</span><div><strong>Rejected</strong>' +
+          '<div style="font-size:12px;color:var(--ink3);">' + (m.issue_decided_by ? esc(m.issue_decided_by) + ' · ' : '') + (m.issue_decided_at ? msgWhen(m.issue_decided_at) : '') + '. The reason is in Notes. You can still approve it below.</div></div></div>'
+        : '') +
+      '<div class="msg-issue-decide">' +
+        '<label class="msg-field-label">Decision</label>' +
+        '<div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;">' +
+          '<input class="form-input" id="mmsg-issue-qty" type="number" min="1" step="1" placeholder="Seedlings to replace" style="max-width:190px;">' +
+          '<button class="btn btn-primary btn-sm" id="mmsg-approve" onclick="decideOrderIssue(\'approved\')">Approve</button>' +
+          (m.issue_decision === 'rejected' ? '' : '<button class="btn btn-outline btn-sm" style="color:var(--red);border-color:var(--red);" id="mmsg-reject" onclick="decideOrderIssue(\'rejected\')">Reject</button>') +
+        '</div>' +
+        '<textarea class="form-input" id="mmsg-issue-note" rows="2" placeholder="Remark (required to reject), e.g. 30 seedlings broken on arrival, photos checked" style="margin-top:.4rem;"></textarea>' +
+        '<div style="font-size:11px;color:var(--ink4);margin-top:.3rem;">Approve creates a replacement AL numbered EX- with this case number, for the quantity keyed. It is collected like any AL, and this case solves itself once it is.</div>' +
+      '</div>';
+  }
+  return '<div class="msg-card">' +
+    '<div class="msg-section-title"><span class="msg-num">!</span> Order Issue — Solving</div>' +
+    nelos + dec +
+  '</div>';
+}
+
+async function decideOrderIssue(decision) {
+  var m = MSG_CURRENT; if (!m) return;
+  var qtyEl = document.getElementById('mmsg-issue-qty');
+  var noteEl = document.getElementById('mmsg-issue-note');
+  var qty = qtyEl ? parseInt(qtyEl.value, 10) : NaN;
+  var note = noteEl ? noteEl.value.trim() : '';
+  if (decision === 'approved') {
+    if (!(qty > 0)) { toast('Key how many seedlings to replace', 'error'); if (qtyEl) qtyEl.focus(); return; }
+    if (!confirm('Approve ' + m.ref + '?\n\nA replacement AL for ' + qty + ' seedlings will be created for this customer. It cannot be undone from here.')) return;
+  } else {
+    if (!note) { toast('Write why it is rejected in the remark', 'error'); if (noteEl) noteEl.focus(); return; }
+    if (!confirm('Reject ' + m.ref + '?')) return;
+  }
+  var btn = document.getElementById(decision === 'approved' ? 'mmsg-approve' : 'mmsg-reject');
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  var r = await sb.rpc('salesweb_decide_order_issue', { p_id: m.id, p_decision: decision, p_qty: decision === 'approved' ? qty : null, p_note: note || null });
+  if (r.error) { toast('Error: ' + r.error.message, 'error'); await reloadCurrentMessage(); return; }
+  toast(decision === 'approved' ? 'Approved. Replacement AL ' + r.data + ' created' : 'Rejected');
+  await reloadCurrentMessage();
+}
+
+// The NELOS case form, opened over the message. What it offers (systems,
+// categories, people) comes from salesweb_nelos_options, so somebody on
+// the Sales Web who does not hold NELOS can still open a case here.
+async function openNelosForIssue() {
+  var m = MSG_CURRENT; if (!m) return;
+  var opt = await sb.rpc('salesweb_nelos_options');
+  if (opt.error) { toast('Could not load the NELOS lists: ' + opt.error.message, 'error'); return; }
+  var o = opt.data || {};
+  var mods = o.modules || [], cats = o.categories || [], people = o.people || [];
+  var photos = msgPhotoPaths(m);
+  var title = 'Order Issue ' + (m.order_number ? '#' + m.order_number : '') + (m.do_number ? ' / ' + m.do_number : '') + ' — ' + (m.name || '');
+  var desc = m.message + '\n\nCustomer: ' + (m.name || '') + (m.phone ? ', ' + m.phone : '') + (m.email ? ', ' + m.email : '') +
+    '\nOrder: ' + (m.order_number || '-') + '   DO: ' + (m.do_number || '-') + '\nSales Web case: ' + m.ref;
+  var optList = function (rows, valKey, labKey, blank) {
+    return '<option value="">' + blank + '</option>' + rows.map(function (r) { return '<option value="' + esc(r[valKey]) + '">' + esc(r[labKey] || r[valKey]) + '</option>'; }).join('');
+  };
+  var box = document.createElement('div');
+  box.className = 'msg-nelos-overlay';
+  box.innerHTML =
+    '<div class="msg-nelos-modal" role="dialog" aria-modal="true" aria-label="Open a NELOS case">' +
+      '<div class="msg-nelos-head"><strong>Open a NELOS case</strong><button class="btn btn-outline btn-sm" data-x>✕</button></div>' +
+      '<label class="msg-field-label">Title</label><input class="form-input" id="nl-title" value="' + esc(title) + '">' +
+      '<label class="msg-field-label">Description</label><textarea class="form-input" id="nl-desc" rows="5">' + esc(desc) + '</textarea>' +
+      '<div class="msg-nelos-grid">' +
+        '<div><label class="msg-field-label">Assigned to (system)</label><select class="form-input" id="nl-module">' + optList(mods, 'key', 'label', '— Choose —') + '</select></div>' +
+        '<div><label class="msg-field-label">Person in charge</label><select class="form-input" id="nl-person">' + optList(people, 'id', 'name', '— Nobody yet —') + '</select></div>' +
+        '<div><label class="msg-field-label">Case category</label><select class="form-input" id="nl-cat">' + optList(cats, 'name', 'name', '— None —') + '</select></div>' +
+        '<div><label class="msg-field-label">Priority</label><select class="form-input" id="nl-pri"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>' +
+        '<div><label class="msg-field-label">Due date</label><input class="form-input" id="nl-due" type="date"></div>' +
+      '</div>' +
+      '<div style="font-size:12px;color:var(--ink3);margin-top:.5rem;">' + (photos.length ? photos.length + ' photo' + (photos.length > 1 ? 's' : '') + ' from the customer will be attached to the NELOS case.' : 'No photos to attach.') + '</div>' +
+      '<div class="msg-nelos-foot"><button class="btn btn-outline" data-x>Cancel</button><button class="btn btn-primary" id="nl-go">Open NELOS case</button></div>' +
+    '</div>';
+  document.body.appendChild(box);
+  var close = function () { box.remove(); };
+  box.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = close; });
+  box.addEventListener('mousedown', function (e) { if (e.target === box) close(); });
+  box.querySelector('#nl-cat').onchange = function () {
+    var c = cats.find(function (x) { return x.name === this.value; }, this);
+    var mod = box.querySelector('#nl-module');
+    if (c && c.module && !mod.value) mod.value = c.module;
+  };
+  box.querySelector('#nl-go').onclick = async function () {
+    var go = this;
+    var t = box.querySelector('#nl-title').value.trim();
+    if (!t) { toast('Give the NELOS case a title', 'error'); return; }
+    if (!box.querySelector('#nl-module').value) { toast('Choose which system it is assigned to', 'error'); return; }
+    go.disabled = true; go.textContent = photos.length ? 'Attaching photos…' : 'Opening…';
+    // The customer photos are private. A copy goes into nelos-photos so the
+    // NELOS case can show them like any other case photo.
+    var urls = [], failed = 0;
+    for (var i = 0; i < photos.length; i++) {
+      try {
+        var dl = await sb.storage.from(MSG_PHOTO_BUCKET).download(photos[i]);
+        if (dl.error || !dl.data) throw dl.error || new Error('no file');
+        var ext = (photos[i].split('.').pop() || 'jpg').toLowerCase().slice(0, 5);
+        var dest = 'salesweb/' + m.ref + '/' + (i + 1) + '.' + ext;
+        var up = await sb.storage.from('nelos-photos').upload(dest, dl.data, { upsert: true, contentType: dl.data.type || 'image/jpeg' });
+        if (up.error) throw up.error;
+        urls.push(sb.storage.from('nelos-photos').getPublicUrl(dest).data.publicUrl);
+      } catch (e) { failed++; }
+    }
+    go.textContent = 'Opening…';
+    var r = await sb.rpc('salesweb_open_nelos_case', {
+      p_id: m.id, p_title: t, p_description: box.querySelector('#nl-desc').value,
+      p_category: box.querySelector('#nl-cat').value || null, p_priority: box.querySelector('#nl-pri').value,
+      p_module: box.querySelector('#nl-module').value, p_assignee: box.querySelector('#nl-person').value || null,
+      p_due: box.querySelector('#nl-due').value || null, p_photo_urls: urls.length ? urls : null,
+    });
+    if (r.error) { go.disabled = false; go.textContent = 'Open NELOS case'; toast('Error: ' + r.error.message, 'error'); return; }
+    close();
+    toast('NELOS case ' + r.data + ' opened' + (failed ? ' (' + failed + ' photo' + (failed > 1 ? 's' : '') + ' could not be attached)' : ''), failed ? 'error' : undefined);
+    await reloadCurrentMessage();
+  };
+}

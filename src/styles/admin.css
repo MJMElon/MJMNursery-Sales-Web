@@ -446,3 +446,5 @@ input,select,textarea,button{font-family:inherit;}
 .msg-nelos-grid{display:grid;grid-template-columns:1fr 1fr;gap:.2rem .7rem}
 .msg-nelos-foot{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1rem}
 @media (max-width:560px){.msg-nelos-grid{grid-template-columns:1fr}}
+
+.msg-reply-by{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:.6rem 0 .4rem}

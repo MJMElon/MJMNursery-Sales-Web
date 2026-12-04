@@ -518,6 +518,8 @@ async function renderMessageDetail() {
     (solved ? '<button class="btn btn-outline" onclick="closeMessageModal()">Close</button>'
             : '<button class="btn btn-primary msg-solve-btn" id="mmsg-solve" onclick="solveMessageCase()">✓ Solve Case</button>');
 
+  if (m.subject === 'Order Issue') msgFillNelosList(m);
+
   var paths = msgPhotoPaths(m);
   if (paths.length) {
     var ph = document.getElementById('mmsg-photo');
@@ -1028,12 +1030,18 @@ function msgDoTrackCardHtml(m) {
     '<div style="margin-top:.4rem;">' + msgDoTrackChips(m) + '</div></div>';
 }
 function msgIssueCardHtmlInner(m) {
-  var nelos = m.nelos_case_id
-    ? '<div class="msg-issue-row"><span class="msg-issue-tick' + (m.nelos_solved_at ? ' done' : '') + '">' + (m.nelos_solved_at ? '✓' : '…') + '</span>' +
-        '<div><strong>NELOS case ' + esc(m.nelos_case_no || String(m.nelos_case_id)) + '</strong>' +
-        '<div style="font-size:12px;color:var(--ink3);">' + (m.nelos_solved_at ? 'Solved ' + msgWhen(m.nelos_solved_at) + (m.nelos_solved_by ? ' by ' + esc(m.nelos_solved_by) : '') : 'Open in NELOS, not solved yet') + '</div></div></div>'
-    : '<div class="msg-issue-row"><span class="msg-issue-tick">1</span><div style="flex:1;">Not linked to NELOS yet.' +
-        '<div style="margin-top:.4rem;"><button class="btn btn-outline btn-sm" id="mmsg-nelos-btn" onclick="openNelosForIssue()">Open a NELOS case</button></div></div></div>';
+  // APPROVE OR REJECT COMES FIRST, and NELOS only after. A case can carry
+  // more than one NELOS case: the list is read by salesweb_message_nelos_cases
+  // (msgFillNelosList) and + opens another. The database refuses a NELOS
+  // case on an undecided issue too, so a hidden button is not the only gate.
+  var decided = m.issue_decision === 'approved' || m.issue_decision === 'rejected';
+  var nelos = decided
+    ? '<div class="msg-issue-row msg-nelos-block"><span class="msg-issue-tick' + (m.nelos_solved_at ? ' done' : '') + '">' + (m.nelos_solved_at ? '✓' : 'N') + '</span>' +
+        '<div style="flex:1;"><div style="display:flex;align-items:center;gap:.5rem;"><strong>NELOS cases</strong>' +
+        '<button class="btn btn-outline btn-sm" id="mmsg-nelos-btn" onclick="openNelosForIssue()" title="Open a NELOS case" style="padding:.1rem .55rem;font-weight:700;">+</button></div>' +
+        '<div id="mmsg-nelos-list" style="margin-top:.3rem;font-size:12px;color:var(--ink3);">' +
+          (m.nelos_case_id ? 'Loading…' : 'None opened yet. Press + to open one.') + '</div></div></div>'
+    : '';
 
   var dec;
   if (m.issue_decision === 'approved') {
@@ -1061,8 +1069,31 @@ function msgIssueCardHtmlInner(m) {
   }
   return '<div class="msg-card">' +
     '<div class="msg-section-title"><span class="msg-num">!</span> Order Issue — Solving</div>' +
-    nelos + dec +
+    dec + nelos +
   '</div>';
+}
+
+// Every NELOS case opened from this message, oldest first, each with
+// whether it is solved. A database without the list function falls back to
+// the one case the message names.
+async function msgFillNelosList(m) {
+  var box = document.getElementById('mmsg-nelos-list');
+  if (!box) return;
+  var rows = [];
+  var r = await sb.rpc('salesweb_message_nelos_cases', { p_id: m.id });
+  if (!r.error) rows = r.data || [];
+  else if (m.nelos_case_id) rows = [{ case_no: m.nelos_case_no, status: m.nelos_solved_at ? 'resolved' : 'open', solved_at: m.nelos_solved_at, solved_by: m.nelos_solved_by }];
+  if (MSG_CURRENT !== m || !document.body.contains(box)) return;
+  if (!rows.length) { box.textContent = 'None opened yet. Press + to open one.'; return; }
+  box.innerHTML = rows.map(function (c) {
+    var done = c.status === 'resolved' || c.status === 'closed';
+    return '<div style="display:flex;gap:.4rem;align-items:baseline;padding:.15rem 0;">' +
+      '<span style="color:' + (done ? 'var(--green)' : 'var(--amber)') + ';font-weight:700;">' + (done ? '✓' : '…') + '</span>' +
+      '<span><strong style="color:var(--ink1,inherit);">' + esc(c.case_no || String(c.id || '')) + '</strong>' +
+      (c.title ? ' · ' + esc(c.title) : '') + ' · ' +
+      (done ? 'Solved ' + msgWhen(c.solved_at) + (c.solved_by ? ' by ' + esc(c.solved_by) : '') : 'Open in NELOS, not solved yet') +
+      '</span></div>';
+  }).join('');
 }
 
 async function decideOrderIssue(decision) {

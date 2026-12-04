@@ -1900,6 +1900,24 @@ export function initShopMain() {
     }
   }
 
+  // The photos the customer attached to a case. The bucket is private; a
+  // signed-in customer may read only the files named on their own messages
+  // (RUN_ME_case_photos_and_nelos_after_decision.sql), so each is signed here.
+  async function pFillCasePhotos(host){
+    var boxes=host.querySelectorAll('.p-case-photos');
+    for(var i=0;i<boxes.length;i++){
+      var box=boxes[i], paths=[];
+      try{ paths=JSON.parse(box.getAttribute('data-paths')||'[]'); }catch(e){}
+      var urls=await Promise.all(paths.map(function(p){
+        return _sb.storage.from('contact-message-photos').createSignedUrl(p,3600).then(function(r){ return r&&r.data&&r.data.signedUrl; },function(){ return null; });
+      }));
+      box.innerHTML=urls.map(function(u,k){
+        return u?'<a href="'+u+'" target="_blank" rel="noopener"><img src="'+u+'" alt="Your photo '+(k+1)+'" style="width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid #e5e7eb;display:block;"></a>'
+                :'<span>Photo '+(k+1)+' could not be loaded</span>';
+      }).join('');
+    }
+  }
+
   async function pRenderMessages(){
     var host=document.getElementById('pp-messages'); if(!host) return;
     var newBtn='<button class="portal-tab" onclick="showPage(\'contact\')" style="width:100%;text-align:center;padding:.6rem;border-style:dashed;margin-bottom:1rem;">+ Send a New Message</button>'+
@@ -1959,9 +1977,11 @@ export function initShopMain() {
             '<span class="p-badge '+st.c+'">'+pMsgEsc(st.t)+'</span>'+
           '</div>'+
           '<div style="font-size:13px;line-height:1.55;color:var(--text-mid);white-space:pre-wrap;word-break:break-word;">'+pMsgEsc(m.message)+'</div>'+
+          (Array.isArray(m.photo_paths)&&m.photo_paths.length?'<div class="p-case-photos" data-paths="'+pMsgEsc(JSON.stringify(m.photo_paths))+'" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem;font-size:12px;color:var(--text-light);">Loading your photos…</div>':'')+
           dec+who+
         '</div>';
       }).join('');
+      pFillCasePhotos(host);
     }catch(e){
       host.innerHTML=newBtn+'<div class="p-card" style="text-align:center;padding:1.5rem;font-size:13px;color:#b91c1c;">Could not load your messages: '+pMsgEsc(e&&e.message||e)+'</div>';
     }

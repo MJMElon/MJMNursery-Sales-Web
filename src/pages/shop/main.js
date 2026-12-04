@@ -1881,7 +1881,7 @@ export function initShopMain() {
     var phone=((document.getElementById('pc-phone')||{}).value||'').trim();
     var msg=document.getElementById('pc-msg'), btn=document.getElementById('pc-btn');
     var say=function(text, ok){ msg.textContent=text; msg.style.color=ok?'#15803d':'#b91c1c'; msg.style.display='block'; };
-    if(!ref) return say('Please enter the reference number, e.g. MSG-00001-AB2C.');
+    if(!ref) return say('Please enter the reference number, e.g. MSG-BDJ068.');
     // The database matches the phone on the message before linking it
     // (salesweb_claim_message), so a reference alone can no longer take
     // somebody else's message.
@@ -1908,7 +1908,7 @@ export function initShopMain() {
       // One already linked to an account cannot be taken by another.
       '<div class="p-card p-claim" style="margin-bottom:1rem;"><div style="font-weight:700;font-size:13px;color:var(--text-dark);margin-bottom:.25rem;">Add a Case</div>'+
       '<div style="font-size:12px;color:var(--text-light);line-height:1.5;margin-bottom:.7rem;">Sent us a message before signing in? Enter its reference number and the phone number you gave, and it will appear here.</div>'+
-      '<div class="p-claim-row"><input id="pc-ref" placeholder="Reference, e.g. MSG-00001-AB2C" autocomplete="off" onkeydown="if(event.key===\'Enter\')pClaimMessage()"><input id="pc-phone" type="tel" inputmode="tel" placeholder="Phone number" autocomplete="tel" onkeydown="if(event.key===\'Enter\')pClaimMessage()"><button class="p-save-btn" id="pc-btn" onclick="pClaimMessage()">Add</button></div>'+
+      '<div class="p-claim-row"><input id="pc-ref" placeholder="Reference, e.g. MSG-BDJ068" autocomplete="off" onkeydown="if(event.key===\'Enter\')pClaimMessage()"><input id="pc-phone" type="tel" inputmode="tel" placeholder="Phone number" autocomplete="tel" onkeydown="if(event.key===\'Enter\')pClaimMessage()"><button class="p-save-btn" id="pc-btn" onclick="pClaimMessage()">Add</button></div>'+
       '<div id="pc-msg" style="font-size:12px;margin-top:.5rem;display:none;"></div></div>';
     host.innerHTML=newBtn+'<div class="p-card" style="text-align:center;padding:1.5rem;font-size:13px;color:var(--text-light);">Loading your messages…</div>';
     try{
@@ -1920,26 +1920,46 @@ export function initShopMain() {
         host.innerHTML=newBtn+'<div class="p-card" style="text-align:center;padding:2.5rem 1.5rem;"><div style="font-size:2rem;margin-bottom:.6rem;">💬</div><div style="font-family:\'Cormorant Garamond\',serif;font-size:1.1rem;color:var(--text-dark);margin-bottom:.4rem;">No Messages Yet</div><div style="font-size:12px;color:var(--text-light);line-height:1.5;">Enquiries and complaints you send from the Contact Us page while logged in will appear here, with their progress.</div></div>';
         return;
       }
-      var badge={'New':'p-badge-amber','In Progress':'p-badge-teal','Resolved':'p-badge-green','Closed':'p-badge-grey'};
-      var label={'New':'Received','In Progress':'In Progress','Resolved':'Solved','Closed':'Closed'};
+      // What the customer sees of a case: what they sent, who handles it,
+      // and where it stands (submitted, rejected with the reason, approved
+      // and pending collection with the EA number to book on, collection
+      // booked, solved). Nothing internal, and no DO tracker.
+      var stateOf=function(m){
+        if(m.status==='Resolved') return {t:'Solved',c:'p-badge-green'};
+        if(m.issue_decision==='rejected') return {t:'Rejected',c:'p-badge-grey'};
+        if(m.status==='Closed') return {t:'Closed',c:'p-badge-grey'};
+        if(m.issue_decision==='approved') return m.collected_at?{t:'Solved',c:'p-badge-green'}:{t:'Approved and pending collection',c:'p-badge-teal'};
+        return {t:'Submitted',c:'p-badge-amber'};
+      };
+      var hourOf=function(t){ var h=parseInt(String(t||'').split(':')[0],10); if(isNaN(h)) return ''; return (h%12||12)+':00 '+(h<12?'AM':'PM'); };
       var fd=function(d){ return d?new Date(d).toLocaleDateString('en-MY',{day:'2-digit',month:'short',year:'numeric'}):''; };
       host.innerHTML=newBtn+rows.map(function(m){
+        var st=stateOf(m), dec='', box='margin-top:.7rem;padding:.6rem .8rem;border-radius:8px;font-size:12px;line-height:1.5;';
+        if(m.issue_decision==='rejected'){
+          dec='<div class="p-case-rejected" style="'+box+'background:#fef2f2;color:#991b1b;"><strong>Rejected</strong>'+(m.reject_reason?' · Reason: '+pMsgEsc(m.reject_reason):'')+'</div>';
+        } else if(m.issue_decision==='approved' && m.ex_al_number){
+          var booked=m.booking_date?'<div style="margin-top:.35rem;">Collection booked: <strong>'+fd(m.booking_date+'T00:00:00')+(m.booking_start?', '+hourOf(m.booking_start):'')+'</strong></div>':'';
+          var solved=(m.collected_at||m.status==='Resolved')?'<div style="margin-top:.35rem;">Collected'+(m.collected_at?' on <strong>'+fd(m.collected_at)+'</strong>':'')+'. Case solved.</div>':'';
+          var bookBtn=(!m.collected_at&&m.status!=='Resolved')?'<a class="p-case-book" href="https://collect.mjmnursery.com/?search='+encodeURIComponent(m.ex_al_number)+'" target="_blank" rel="noopener" style="display:inline-block;margin-top:.5rem;padding:.4rem .8rem;border-radius:8px;background:var(--green-dark);color:#fff;font-weight:600;text-decoration:none;">'+(m.booking_date?'Change collection booking':'Book collection')+'</a>':'';
+          dec='<div class="p-case-approved" style="'+box+'background:#ecfdf5;color:#065f46;">Approved'+(m.issue_qty?' · '+Number(m.issue_qty).toLocaleString('en-MY')+' seedlings':'')+
+              '<div style="margin-top:.35rem;">Your collection number: <strong class="p-case-ea" style="font-size:14px;letter-spacing:.03em;">'+pMsgEsc(m.ex_al_number)+'</strong></div>'+booked+solved+bookBtn+'</div>';
+        }
         var who='';
         if(m.assigned_name){
           var wa=pWaNumber(m.assigned_phone);
           who='<div style="margin-top:.7rem;padding:.6rem .8rem;background:var(--cream);border-radius:8px;font-size:12px;color:var(--text-mid);">Handled by <strong style="color:var(--text-dark)">'+pMsgEsc(m.assigned_name)+'</strong>'+
               (wa?' · <a href="https://wa.me/'+wa+'" target="_blank" rel="noopener" style="color:var(--green-dark);font-weight:600;">WhatsApp +'+wa+'</a>':'')+'</div>';
-        } else if(m.status==='New'){
+        } else if(m.status==='New' && !m.issue_decision){
           who='<div style="margin-top:.7rem;font-size:12px;color:var(--text-light);">We have received your message. A member of our team will be assigned and will contact you on WhatsApp.</div>';
         }
         return '<div class="p-card" style="margin-bottom:.8rem;">'+
           '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.6rem;flex-wrap:wrap;margin-bottom:.5rem;">'+
             '<div><div style="font-weight:700;font-size:13px;color:var(--text-dark);">'+pMsgEsc(m.ref)+' · '+pMsgEsc(m.subject)+'</div>'+
-            '<div style="font-size:11px;color:var(--text-light);margin-top:2px;">Sent '+fd(m.created_at)+(m.order_number?' · Order '+pMsgEsc(m.order_number):'')+(m.has_photo?' · 📷 Photo attached':'')+(m.resolved_at?' · '+label[m.status]+' '+fd(m.resolved_at):'')+'</div></div>'+
-            '<span class="p-badge '+(badge[m.status]||'p-badge-grey')+'">'+pMsgEsc(label[m.status]||m.status)+'</span>'+
+            '<div style="font-size:11px;color:var(--text-light);margin-top:2px;">Sent '+fd(m.created_at)+(m.order_number?' · Order '+pMsgEsc(m.order_number):'')+(m.has_photo?' · 📷 Photo attached':'')+(m.status==='Resolved'&&m.resolved_at?' · Solved '+fd(m.resolved_at):'')+'</div></div>'+
+            '<span class="p-badge '+st.c+'">'+pMsgEsc(st.t)+'</span>'+
           '</div>'+
           '<div style="font-size:13px;line-height:1.55;color:var(--text-mid);white-space:pre-wrap;word-break:break-word;">'+pMsgEsc(m.message)+'</div>'+
-          who+
+          dec+who+
         '</div>';
       }).join('');
     }catch(e){

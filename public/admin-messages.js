@@ -83,6 +83,42 @@ function msgRaisedDays(m) {
   return '<span style="font-weight:700;' + (d >= 3 && msgIsOpen(m) ? 'color:var(--red);' : '') + '">' + txt + '</span>';
 }
 
+// The DO tracker (Admin Portal only, the customer never sees it). A case
+// naming a DO carries that DO date (do_date, filled by a trigger). Two
+// rules hang off it: the case should be SUBMITTED within 7 days of the DO
+// date, and SOLVED within 14 days of it. Days are Malaysian calendar days.
+var MSG_SUBMIT_WITHIN = 7, MSG_SOLVE_WITHIN = 14;
+function msgMyDay(ts) { return ts ? new Date(ts).toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }) : ''; }
+function msgDayNo(ymd) { var p = String(ymd || '').slice(0, 10).split('-'); return p.length === 3 ? Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000 : NaN; }
+function msgDayText(ymd) { var n = msgDayNo(ymd); return isNaN(n) ? '—' : new Date(n * 86400000).toLocaleDateString('en-MY', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
+function msgDoTrack(m) {
+  if (!m || !m.do_date) return null;
+  var doN = msgDayNo(m.do_date);
+  if (isNaN(doN)) return null;
+  var lag = msgDayNo(msgMyDay(m.created_at)) - doN;
+  var dueN = doN + MSG_SOLVE_WITHIN;
+  var solved = (m.status === 'Resolved' || m.status === 'Closed');
+  var endDay = solved ? msgMyDay(m.resolved_at || m.collected_at) : '';
+  var t = { doDate: m.do_date, lag: lag, inWindow: lag <= MSG_SUBMIT_WITHIN, due: new Date(dueN * 86400000).toISOString().slice(0, 10), solved: solved };
+  if (solved && endDay) { t.solvedLate = msgDayNo(endDay) - dueN; t.onTime = t.solvedLate <= 0; }
+  else { t.left = dueN - msgDayNo(msgMyDay(Date.now())); }
+  return t;
+}
+function msgDoTrackChips(m) {
+  var t = msgDoTrack(m);
+  if (!t) return '<span style="color:var(--ink4);">—</span>';
+  var sub = t.inWindow
+    ? '<span class="badge badge-green msg-do-in" title="Submitted ' + t.lag + ' day(s) after the DO date">Within ' + MSG_SUBMIT_WITHIN + ' days</span>'
+    : '<span class="badge badge-red msg-do-late" title="Submitted ' + t.lag + ' days after the DO date">Late · ' + t.lag + ' days</span>';
+  var dl;
+  if (t.solved && t.onTime !== undefined) dl = t.onTime ? '<span class="badge badge-green msg-do-due">Solved on time</span>' : '<span class="badge badge-red msg-do-due">Solved ' + t.solvedLate + ' day' + (t.solvedLate === 1 ? '' : 's') + ' late</span>';
+  else if (t.solved) dl = '<span class="badge badge-gray msg-do-due">Solved</span>';
+  else if (t.left < 0) dl = '<span class="badge badge-red msg-do-due">Overdue ' + (-t.left) + ' day' + (t.left === -1 ? '' : 's') + '</span>';
+  else dl = '<span class="badge ' + (t.left <= 3 ? 'badge-amber' : 'badge-blue') + ' msg-do-due">' + (t.left === 0 ? 'Due today' : t.left + ' day' + (t.left === 1 ? '' : 's') + ' left') + '</span>';
+  return '<div style="font-size:11px;color:var(--ink3);white-space:nowrap;">DO ' + msgDayText(t.doDate) + '</div>' +
+    '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:2px;">' + sub + dl + '</div>';
+}
+
 function msgMissingTable(err) {
   var host = document.getElementById('messages-table');
   host.innerHTML =
@@ -178,7 +214,7 @@ function renderMessagesTable() {
   // phone instead of widening the whole page.
   host.innerHTML =
     '<div style="overflow-x:auto;width:0;min-width:100%;"><table class="data-table msg-table"><thead><tr>' +
-      '<th style="width:14px;"></th><th>Ref</th><th>Received</th><th>From</th><th>Subject</th><th>Assigned To</th><th>Raised Days</th><th>Status</th>' +
+      '<th style="width:14px;"></th><th>Ref</th><th>Received</th><th>From</th><th>Subject</th><th>Assigned To</th><th>Raised Days</th><th>DO Tracker</th><th>Status</th>' +
     '</tr></thead><tbody>' +
     rows.map(function (m) {
       var unread = !m.read_at;
@@ -197,6 +233,7 @@ function renderMessagesTable() {
           '<div style="font-size:11px;color:var(--ink4);max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(preview) + '</div></td>' +
         '<td style="font-size:12px;">' + (m.assigned_name ? esc(m.assigned_name) : '<span style="color:var(--ink4);">—</span>') + '</td>' +
         '<td style="white-space:nowrap;">' + msgRaisedDays(m) + '</td>' +
+        '<td class="msg-do-cell">' + msgDoTrackChips(m) + '</td>' +
         '<td><span class="badge ' + msgStatusBadge(m.status) + '">' + esc(msgStatusLabel(m.status)) + '</span></td>' +
       '</tr>';
     }).join('') +
@@ -979,6 +1016,18 @@ function msgIssueChip(m) {
 }
 
 function msgIssueCardHtml(m) {
+  return msgDoTrackCardHtml(m) + msgIssueCardHtmlInner(m);
+}
+function msgDoTrackCardHtml(m) {
+  var t = msgDoTrack(m);
+  if (!t) return m.do_number ? '<div class="msg-card msg-do-track"><div class="msg-section-title">DO Tracker</div><div style="font-size:12px;color:var(--ink4);">DO ' + esc(m.do_number) + ' · its date is not known yet.</div></div>' : '';
+  return '<div class="msg-card msg-do-track"><div class="msg-section-title">DO Tracker</div>' +
+    '<div class="msg-kv"><span>DO</span><div>' + esc(m.do_number || '') + ' · ' + msgDayText(t.doDate) + '</div></div>' +
+    '<div class="msg-kv"><span>Submitted</span><div>' + msgDayText(msgMyDay(m.created_at)) + ' · ' + t.lag + ' day' + (t.lag === 1 ? '' : 's') + ' after the DO</div></div>' +
+    '<div class="msg-kv"><span>Solve by</span><div>' + msgDayText(t.due) + ' (' + MSG_SOLVE_WITHIN + ' days from the DO date)</div></div>' +
+    '<div style="margin-top:.4rem;">' + msgDoTrackChips(m) + '</div></div>';
+}
+function msgIssueCardHtmlInner(m) {
   var nelos = m.nelos_case_id
     ? '<div class="msg-issue-row"><span class="msg-issue-tick' + (m.nelos_solved_at ? ' done' : '') + '">' + (m.nelos_solved_at ? '✓' : '…') + '</span>' +
         '<div><strong>NELOS case ' + esc(m.nelos_case_no || String(m.nelos_case_id)) + '</strong>' +

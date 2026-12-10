@@ -452,3 +452,10 @@ input,select,textarea,button{font-family:inherit;}
 @media (max-width:560px){.msg-nelos-grid{grid-template-columns:1fr}}
 
 .msg-reply-by{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:.6rem 0 .4rem}
+.msg-informed{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .9rem;margin:.6rem 0 .6rem;padding:.55rem .8rem;border:1px solid var(--line,#e5e7eb);border-radius:10px;background:#fff}
+.msg-informed.on{border-color:#a7d7b5;background:#f0faf3}
+.msg-informed-tick{display:flex;align-items:center;gap:.45rem;font-size:13px;font-weight:600;cursor:pointer}
+.msg-informed-tick input{width:16px;height:16px;cursor:pointer}
+.msg-informed-date{display:flex;align-items:center;gap:.4rem;font-size:12px;color:var(--ink4)}
+.msg-informed-date .form-input{width:auto;padding:.3rem .5rem;font-size:13px}
+.msg-informed-who{font-size:11px;color:var(--ink4);margin-left:auto}

@@ -281,6 +281,8 @@ function startMessagesBadge() {
 // The database trigger still records status, assignment, order and
 // first-opened entries, and message-notify records who was emailed.
 var MSG_NOTIFY_FN = 'message-notify';
+// The events of the case on screen, so Solve Case can see the notes saved.
+var MSG_EVENTS = [];
 
 function msgStatusLabel(s) { return s === 'Resolved' ? 'Solved' : s; }
 
@@ -356,9 +358,13 @@ function msgMilestonesHtml(m, events) {
     m.subject === 'Order Issue'
       ? { label: 'Solving (NELOS)', at: m.nelos_solved_at, who: m.nelos_case_no ? m.nelos_case_no + (m.nelos_solved_by ? ' · ' + m.nelos_solved_by : '') : '' }
       : (function () {
+          // The tick in Notes. A case answered before the tick existed
+          // still lights the step off its old "[Replied by ...]" note.
+          var inf = msgInformed(events);
+          if (inf) return { label: 'Customer Informed', at: inf.on + 'T00:00:00', dateOnly: true, who: inf.by };
           var rep = events.find(function (e) { return e.kind === 'note' && msgReplyChannel(e.body); });
-          return rep ? { label: 'Replied', at: rep.created_at, who: (rep.actor_name ? rep.actor_name + ' · ' : '') + msgReplyChannel(rep.body) }
-                     : { label: 'Replied', at: null, who: '' };
+          return rep ? { label: 'Customer Informed', at: rep.created_at, who: (rep.actor_name ? rep.actor_name + ' · ' : '') + msgReplyChannel(rep.body) }
+                     : { label: 'Customer Informed', at: null, who: '' };
         })(),
     { label: m.status === 'Closed' ? 'Closed' : 'Solved', at: m.resolved_at, who: solvedEv && solvedEv.actor_name },
   ];
@@ -371,7 +377,7 @@ function msgMilestonesHtml(m, events) {
     return '<div class="msg-mile-step' + (done ? ' done' : '') + '">' +
       '<div class="msg-mile-dot">' + (done ? '✓' : (i + 1)) + '</div>' +
       '<div class="msg-mile-label">' + st.label + '</div>' +
-      '<div class="msg-mile-when">' + (done ? msgWhen(st.at) : 'Not yet') + '</div>' +
+      '<div class="msg-mile-when">' + (done ? (st.dateOnly ? msgDay(st.at) : msgWhen(st.at)) : 'Not yet') + '</div>' +
       (done && (st.who || after) ? '<div class="msg-mile-who">' + esc(st.who || '') + (after ? (st.who ? ' · ' : '') + '+' + after : '') + '</div>' : '') +
     '</div>';
   }).join('') + '</div>';
@@ -406,6 +412,7 @@ async function renderMessageDetail() {
   if (!m) return;
   var ev = await sb.from('salesweb_message_events').select('kind,body,actor_name,created_at').eq('message_id', m.id).order('created_at', { ascending: true }).order('id', { ascending: true });
   var events = ev.data || [];
+  MSG_EVENTS = events;
 
   // A half-typed note, or a person picked and not sent, survives a redraw.
   var keepNote = document.getElementById('mmsg-note'); keepNote = keepNote ? keepNote.value : '';
@@ -496,10 +503,8 @@ async function renderMessageDetail() {
           '<div class="msg-section-title"><span class="msg-num">5</span> Notes</div>' +
           msgNotesHtml(events) +
           (m.subject === 'Order Issue' ? '' :
-            '<div class="msg-reply-by" id="mmsg-reply-by"><span class="msg-field-label" style="margin:0 .3rem 0 0;">Replied to the customer by</span>' +
-              MSG_REPLY_CHANNELS.map(function (c) { return '<button type="button" class="filter-chip" data-reply="' + c + '" onclick="pickReplyChannel(this)">' + c + '</button>'; }).join('') +
-            '</div>') +
-          '<textarea class="form-input" id="mmsg-note" rows="3" placeholder="' + (m.subject === 'Order Issue' ? 'What was done or agreed, e.g. Called customer, replacing 50 seedlings on Friday' : 'What you replied or what needs action, e.g. Sent the invoice again, customer confirmed') + '"></textarea>' +
+            msgInformedHtml(events)) +
+          '<textarea class="form-input" id="mmsg-note" rows="3" placeholder="' + (m.subject === 'Order Issue' ? 'What was done or agreed, e.g. Called customer, replacing 50 seedlings on Friday' : 'Remarks for our own view: what action was taken, e.g. Sent the invoice again') + '"></textarea>' +
           '<div class="msg-note-actions">' +
             '<button class="btn btn-outline" id="mmsg-save-note" onclick="saveMessageNote()">Save Note</button>' +
           '</div>' +
@@ -645,7 +650,6 @@ async function saveMessageNote() {
   var el = document.getElementById('mmsg-note');
   var text = (el.value || '').trim();
   if (!text) { toast('Write the note first', 'error'); el.focus(); return; }
-  text = msgWithReply(text);
   var btn = document.getElementById('mmsg-save-note'); btn.disabled = true; btn.textContent = 'Saving…';
   var n = await insertMessageNote(m, text);
   if (n.error) { toast('Error: ' + n.error.message, 'error'); btn.disabled = false; btn.textContent = 'Save Note'; return; }
@@ -660,13 +664,17 @@ async function solveMessageCase() {
   var m = MSG_CURRENT; if (!m) return;
   var el = document.getElementById('mmsg-note');
   var text = (el.value || '').trim();
-  if (!text) { toast('Write in Notes how the case was solved, then press Solve Case', 'error'); el.scrollIntoView({ block: 'center' }); el.focus(); return; }
+  // A note already saved is enough: the box only has to be filled when
+  // the case has no note at all.
+  var hasNote = (MSG_EVENTS || []).some(function (e) { return e.kind === 'note' && e.body; });
+  if (!text && !hasNote) { toast('Write in Notes how the case was solved, then press Solve Case', 'error'); el.scrollIntoView({ block: 'center' }); el.focus(); return; }
   if (!confirm('Mark ' + m.ref + ' as solved?\n\nThe customer' + (m.email ? ' (' + m.email + ')' : '') + ' and the people ticked for "Case solved" will be told.')) return;
-  text = msgWithReply(text);
   var btn = document.getElementById('mmsg-solve'); btn.disabled = true; btn.textContent = 'Solving…';
-  var n = await insertMessageNote(m, text);
-  if (n.error) { toast('Error: ' + n.error.message, 'error'); btn.disabled = false; btn.textContent = '✓ Solve Case'; return; }
-  el.value = '';
+  if (text) {
+    var n = await insertMessageNote(m, text);
+    if (n.error) { toast('Error: ' + n.error.message, 'error'); btn.disabled = false; btn.textContent = '✓ Solve Case'; return; }
+    el.value = '';
+  }
   var r = await sb.from('salesweb_messages').update({ status: 'Resolved' }).eq('id', m.id);
   if (r.error) { toast('Note saved, but the case is not solved: ' + r.error.message, 'error'); await reloadCurrentMessage(); return; }
   toast(m.ref + ' solved');
@@ -1246,23 +1254,49 @@ async function openNelosForIssue() {
 }
 
 
-// ── How the customer was replied to (every topic but Order Issue) ────
-// A note is written with the channel in front, "[Replied by WhatsApp] ...",
-// so it is in the timeline and the notes with no new column. The first such
-// note is the Replied step on the case timeline.
-var MSG_REPLY_CHANNELS = ['Phone call', 'WhatsApp', 'Email'];
-function pickReplyChannel(btn) {
-  var on = !btn.classList.contains('active');
-  document.querySelectorAll('#mmsg-reply-by [data-reply]').forEach(function (b) { b.classList.remove('active'); });
-  if (on) btn.classList.add('active');
+// ── Customer informed (every topic but Order Issue) ─────────────────
+// A tick and a date in Notes: "I have told the customer, on this day".
+// It is its own event (kind 'informed', body the YYYY-MM-DD day, an empty
+// body when the tick is taken off) and the newest one is the answer, so
+// the notes stay remarks for our own view. A note from before this, with
+// "[Replied by WhatsApp]" in front, still shows its badge.
+function msgTodayIso() {
+  var d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
-function msgReplyPicked() {
-  var b = document.querySelector('#mmsg-reply-by [data-reply].active');
-  return b ? b.getAttribute('data-reply') : '';
+function msgDay(d) {
+  if (!d) return '—';
+  return new Date(d).toLocaleDateString('en-MY', { day: '2-digit', month: 'short', year: 'numeric' });
 }
-function msgWithReply(text) {
-  var c = msgReplyPicked();
-  return c ? '[Replied by ' + c + '] ' + text : text;
+function msgInformed(events) {
+  var last = (events || []).filter(function (e) { return e.kind === 'informed'; }).slice(-1)[0];
+  if (!last || !/^\d{4}-\d{2}-\d{2}$/.test(String(last.body || ''))) return null;
+  return { on: last.body, by: last.actor_name || '', at: last.created_at };
+}
+function msgInformedHtml(events) {
+  var inf = msgInformed(events);
+  return '<div class="msg-informed' + (inf ? ' on' : '') + '" id="mmsg-informed">' +
+    '<label class="msg-informed-tick"><input type="checkbox" id="mmsg-informed-on"' + (inf ? ' checked' : '') + ' onchange="saveMessageInformed()"> I have informed the customer</label>' +
+    '<span class="msg-informed-date"><span>on</span><input type="date" class="form-input" id="mmsg-informed-date" value="' + (inf ? inf.on : msgTodayIso()) + '" max="' + msgTodayIso() + '" onchange="if(document.getElementById(\'mmsg-informed-on\').checked)saveMessageInformed()"></span>' +
+    (inf ? '<span class="msg-informed-who">Ticked by ' + esc(inf.by || 'Staff') + ' · ' + msgWhen(inf.at) + '</span>' : '') +
+  '</div>';
+}
+async function saveMessageInformed() {
+  var m = MSG_CURRENT; if (!m) return;
+  var on = document.getElementById('mmsg-informed-on');
+  var dateEl = document.getElementById('mmsg-informed-date');
+  var day = on.checked ? (dateEl.value || '') : '';
+  if (on.checked && !/^\d{4}-\d{2}-\d{2}$/.test(day)) { toast('Pick the date the customer was informed', 'error'); on.checked = false; dateEl.focus(); return; }
+  if (day && day > msgTodayIso()) { toast('The date cannot be in the future', 'error'); on.checked = false; return; }
+  on.disabled = true; dateEl.disabled = true;
+  var nameEl = document.getElementById('admin-name');
+  var r = await sb.from('salesweb_message_events').insert({
+    message_id: m.id, kind: 'informed', body: day,
+    actor_id: window.__SW_USER_ID__, actor_name: nameEl ? nameEl.textContent : null,
+  });
+  if (r.error) { toast('Error: ' + r.error.message, 'error'); on.checked = !on.checked; on.disabled = false; dateEl.disabled = false; return; }
+  toast(day ? 'Customer informed on ' + msgDay(day + 'T00:00:00') : 'Tick taken off');
+  await reloadCurrentMessage();
 }
 function msgReplyChannel(body) {
   var b = String(body || '');

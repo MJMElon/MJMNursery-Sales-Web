@@ -400,9 +400,12 @@ function msgNotesHtml(events) {
   return '<div class="msg-notes">' + notes.map(function (n) {
     var isSolution = solution.indexOf(n) >= 0;
     return '<div class="msg-note-item' + (isSolution ? ' solution' : '') + '">' +
-      '<div class="msg-note-head">' + msgWhen(n.created_at) + ' · ' + esc(n.actor_name || 'Staff') + (isSolution ? ' <span class="badge badge-green">How it was solved</span>' : '') + '</div>' +
-      '<div class="msg-note-body">' + (msgReplyChannel(n.body)
-        ? '<span class="badge badge-blue">Replied by ' + esc(msgReplyChannel(n.body)) + '</span> ' + esc(String(n.body).slice(String(n.body).indexOf(']') + 1).trim())
+      '<div class="msg-note-head">' + msgWhen(n.created_at) + ' · ' + esc(n.actor_name || 'Staff') +
+        (n.edited_at ? ' <span class="msg-note-edited" title="Edited ' + esc(msgWhen(n.edited_at)) + '">(edited)</span>' : '') +
+        (isSolution ? ' <span class="badge badge-green">How it was solved</span>' : '') +
+        (msgMayEditNote(n) ? ' <button type="button" class="msg-note-edit" onclick="editMessageNote(' + n.id + ')" title="Edit your note">Edit</button>' : '') + '</div>' +
+      '<div class="msg-note-body" id="mmsg-note-body-' + (n.id || '') + '">' + (msgReplyChannel(n.body)
+        ? '<span class="badge badge-blue">Replied by ' + esc(msgReplyChannel(n.body)) + '</span> ' + esc(msgNoteText(n.body))
         : esc(n.body)) + '</div></div>';
   }).join('') + '</div>';
 }
@@ -410,7 +413,9 @@ function msgNotesHtml(events) {
 async function renderMessageDetail() {
   var m = MSG_CURRENT;
   if (!m) return;
-  var ev = await sb.from('salesweb_message_events').select('kind,body,actor_name,created_at').eq('message_id', m.id).order('created_at', { ascending: true }).order('id', { ascending: true });
+  var evq = function (cols) { return sb.from('salesweb_message_events').select(cols).eq('message_id', m.id).order('created_at', { ascending: true }).order('id', { ascending: true }); };
+  var ev = await evq('id,kind,body,actor_id,actor_name,created_at,edited_at');
+  if (ev.error) ev = await evq('id,kind,body,actor_id,actor_name,created_at');
   var events = ev.data || [];
   MSG_EVENTS = events;
 
@@ -1268,34 +1273,109 @@ function msgDay(d) {
   if (!d) return '—';
   return new Date(d).toLocaleDateString('en-MY', { day: '2-digit', month: 'short', year: 'numeric' });
 }
+// The body is the day, and where somebody records it for another
+// person, "YYYY-MM-DD|Their name". actor_name is who RECORDED it.
 function msgInformed(events) {
   var last = (events || []).filter(function (e) { return e.kind === 'informed'; }).slice(-1)[0];
-  if (!last || !/^\d{4}-\d{2}-\d{2}$/.test(String(last.body || ''))) return null;
-  return { on: last.body, by: last.actor_name || '', at: last.created_at };
+  if (!last) return null;
+  var body = String(last.body || ''), cut = body.indexOf('|');
+  var day = cut >= 0 ? body.slice(0, cut) : body;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  var rec = last.actor_name || '';
+  var who = cut >= 0 ? body.slice(cut + 1).trim() : '';
+  return { on: day, by: who || rec, rec: rec, onBehalf: !!who && who !== rec, at: last.created_at };
+}
+// The people who may have told the customer: the case handlers on the
+// Settings list, plus whoever else is named in the box.
+function msgInformerOpts(inf) {
+  var me = (document.getElementById('admin-name') || {}).textContent || '';
+  var names = [];
+  MSG_HANDLERS.forEach(function (h) { if (h.name && h.name !== me && names.indexOf(h.name) < 0) names.push(h.name); });
+  var cur = inf && inf.onBehalf ? inf.by : '';
+  var other = cur && names.indexOf(cur) < 0;
+  return '<option value="">Myself' + (me ? ' (' + esc(me) + ')' : '') + '</option>' +
+    names.map(function (n) { return '<option value="' + esc(n) + '"' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') +
+    (other ? '<option value="' + esc(cur) + '" selected>' + esc(cur) + '</option>' : '') +
+    '<option value="__other">Someone else…</option>';
 }
 function msgInformedHtml(events) {
   var inf = msgInformed(events);
   return '<div class="msg-informed' + (inf ? ' on' : '') + '" id="mmsg-informed">' +
-    '<label class="msg-informed-tick"><input type="checkbox" id="mmsg-informed-on"' + (inf ? ' checked' : '') + ' onchange="saveMessageInformed()"> I have informed the customer</label>' +
-    '<span class="msg-informed-date"><span>on</span><input type="date" class="form-input" id="mmsg-informed-date" value="' + (inf ? inf.on : msgTodayIso()) + '" max="' + msgTodayIso() + '" onchange="if(document.getElementById(\'mmsg-informed-on\').checked)saveMessageInformed()"></span>' +
-    (inf ? '<span class="msg-informed-who">Ticked by ' + esc(inf.by || 'Staff') + ' · ' + msgWhen(inf.at) + '</span>' : '') +
+    '<label class="msg-informed-tick"><input type="checkbox" id="mmsg-informed-on"' + (inf ? ' checked' : '') + ' onchange="saveMessageInformed()"> Customer informed</label>' +
+    '<span class="msg-informed-date"><span>on</span><input type="date" class="form-input" id="mmsg-informed-date" value="' + (inf ? inf.on : msgTodayIso()) + '" max="' + msgTodayIso() + '" onchange="msgInformedChanged()"></span>' +
+    '<span class="msg-informed-date"><span>by</span><select class="form-input" id="mmsg-informed-by" onfocus="this.dataset.was=this.value" onchange="msgInformedChanged(this)">' + msgInformerOpts(inf) + '</select></span>' +
+    (inf ? '<span class="msg-informed-who">' + (inf.onBehalf ? 'Recorded by ' + esc(inf.rec || 'Staff') + ' for ' + esc(inf.by) : 'Ticked by ' + esc(inf.by || 'Staff')) + ' · ' + msgWhen(inf.at) + '</span>' : '') +
   '</div>';
+}
+function msgInformedChanged(sel) {
+  if (sel && sel.value === '__other') {
+    var n = (prompt('Who informed the customer?') || '').replace(/\|/g, ' ').trim();
+    // Cancelled: put the box back and save nothing.
+    if (!n) { sel.value = sel.dataset.was || ''; return; } else {
+      var o = document.createElement('option'); o.value = n; o.textContent = n;
+      sel.insertBefore(o, sel.querySelector('option[value="__other"]')); sel.value = n;
+    }
+  }
+  if (sel) sel.dataset.was = sel.value;
+  if (document.getElementById('mmsg-informed-on').checked) saveMessageInformed();
 }
 async function saveMessageInformed() {
   var m = MSG_CURRENT; if (!m) return;
   var on = document.getElementById('mmsg-informed-on');
   var dateEl = document.getElementById('mmsg-informed-date');
+  var byEl = document.getElementById('mmsg-informed-by');
   var day = on.checked ? (dateEl.value || '') : '';
   if (on.checked && !/^\d{4}-\d{2}-\d{2}$/.test(day)) { toast('Pick the date the customer was informed', 'error'); on.checked = false; dateEl.focus(); return; }
   if (day && day > msgTodayIso()) { toast('The date cannot be in the future', 'error'); on.checked = false; return; }
-  on.disabled = true; dateEl.disabled = true;
   var nameEl = document.getElementById('admin-name');
+  var me = nameEl ? nameEl.textContent : null;
+  var who = byEl && byEl.value && byEl.value !== '__other' ? byEl.value : '';
+  if (who && who === me) who = '';
+  on.disabled = true; dateEl.disabled = true; if (byEl) byEl.disabled = true;
   var r = await sb.from('salesweb_message_events').insert({
-    message_id: m.id, kind: 'informed', body: day,
-    actor_id: window.__SW_USER_ID__, actor_name: nameEl ? nameEl.textContent : null,
+    message_id: m.id, kind: 'informed', body: day ? (who ? day + '|' + who : day) : '',
+    actor_id: window.__SW_USER_ID__, actor_name: me,
   });
-  if (r.error) { toast('Error: ' + r.error.message, 'error'); on.checked = !on.checked; on.disabled = false; dateEl.disabled = false; return; }
-  toast(day ? 'Customer informed on ' + msgDay(day + 'T00:00:00') : 'Tick taken off');
+  if (r.error) { toast('Error: ' + r.error.message, 'error'); on.checked = !on.checked; on.disabled = false; dateEl.disabled = false; if (byEl) byEl.disabled = false; return; }
+  toast(day ? 'Customer informed on ' + msgDay(day + 'T00:00:00') + (who ? ' by ' + who : '') : 'Tick taken off');
+  await reloadCurrentMessage();
+}
+
+// ── A note can be edited by the person who wrote it, and nobody else ──
+// The database holds the same rule: staff may update a note only where
+// actor_id is their own login, and only its body.
+function msgMayEditNote(n) {
+  return !!(n && n.kind === 'note' && n.id && n.actor_id && window.__SW_USER_ID__ && n.actor_id === window.__SW_USER_ID__);
+}
+function msgNoteText(body) {
+  var b = String(body || '');
+  return msgReplyChannel(b) ? b.slice(b.indexOf(']') + 1).trim() : b;
+}
+function editMessageNote(id) {
+  var n = (MSG_EVENTS || []).find(function (e) { return e.id === id; });
+  if (!msgMayEditNote(n)) { toast('Only the person who wrote this note can edit it', 'error'); return; }
+  var box = document.getElementById('mmsg-note-body-' + id); if (!box) return;
+  box.innerHTML = '<textarea class="form-input" rows="3" id="mmsg-note-edit-' + id + '"></textarea>' +
+    '<div class="msg-note-actions"><button class="btn btn-outline btn-sm" onclick="reloadCurrentMessage()">Cancel</button>' +
+    '<button class="btn btn-primary btn-sm" id="mmsg-note-save-' + id + '" onclick="saveEditedNote(' + id + ')">Save</button></div>';
+  var ta = document.getElementById('mmsg-note-edit-' + id);
+  ta.value = msgNoteText(n.body); ta.focus();
+}
+async function saveEditedNote(id) {
+  var n = (MSG_EVENTS || []).find(function (e) { return e.id === id; });
+  if (!msgMayEditNote(n)) { toast('Only the person who wrote this note can edit it', 'error'); return; }
+  var ta = document.getElementById('mmsg-note-edit-' + id);
+  var text = (ta.value || '').trim();
+  if (!text) { toast('A note cannot be empty', 'error'); ta.focus(); return; }
+  var ch = msgReplyChannel(n.body);
+  var body = ch ? '[Replied by ' + ch + '] ' + text : text;
+  var btn = document.getElementById('mmsg-note-save-' + id); btn.disabled = true; btn.textContent = 'Saving…';
+  var r = await sb.from('salesweb_message_events').update({ body: body }).eq('id', id).eq('actor_id', window.__SW_USER_ID__).select('id');
+  if (r.error || !r.data || !r.data.length) {
+    toast(r.error ? 'Error: ' + r.error.message : 'Not saved: the database does not allow editing notes yet (run RUN_ME_message_notes_editable.sql)', 'error');
+    btn.disabled = false; btn.textContent = 'Save'; return;
+  }
+  toast('Note updated');
   await reloadCurrentMessage();
 }
 function msgReplyChannel(body) {

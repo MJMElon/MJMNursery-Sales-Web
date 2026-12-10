@@ -7,6 +7,9 @@ const h3First = 'color:var(--text-dark);font-size:15px;margin:0 0 .5rem;';
 const h3Next = 'color:var(--text-dark);font-size:15px;margin:1.5rem 0 .5rem;';
 // A key time limit or requirement inside a policy: a soft amber band,
 // the website's version of the yellow highlight on the office's sheet.
+// A Return & Exchange item: its title on a line of its own above the words.
+const itemTitle = 'display:block;color:var(--text-dark);margin-bottom:.15rem;';
+const itemGap = 'margin:0 0 .9rem;';
 const keyNote = 'background:#fdf6e3;border-left:3px solid #d9a441;padding:.6rem 1rem;border-radius:6px;';
 
 export default function InformationPage() {
@@ -158,26 +161,26 @@ export default function InformationPage() {
               <p style={css('background:var(--green-pale);color:var(--green-dark);padding:1rem 1.5rem;border-radius:10px;font-weight:500;margin-bottom:1.5rem;')}>Please read the following terms on refunds, returns and exchanges before collecting your seedlings. Key time limits and requirements are highlighted below.</p>
 
               <h3 style={css(h3First)}>1. Refunds &amp; Cancellations</h3>
-              <p><strong>Non-Refundable Payments:</strong> All payments are final and non-refundable, including orders cancelled by the customer prior to collection. Any exceptions are reviewed on a case-by-case basis by MJM Nursery management.</p>
-              <p><strong>No Cash Alternatives:</strong> Approved exchanges are strictly for replacement seedlings of the same type / grade (subject to stock availability) and cannot be converted into cash, credit notes, or other products.</p>
+              <p style={css(itemGap)}><strong style={css(itemTitle)}>Non-Refundable Payments</strong>All payments are final and non-refundable, including orders cancelled by the customer prior to collection. Any exceptions are reviewed on a case-by-case basis by MJM Nursery management.</p>
+              <p style={css(itemGap)}><strong style={css(itemTitle)}>No Cash Alternatives</strong>Approved exchanges are strictly for replacement seedlings of the same type / grade (subject to stock availability) and cannot be converted into cash, credit notes, or other products.</p>
 
               <h3 style={css(h3Next)}>2. Exchanges &amp; Eligibility</h3>
-              <p><strong>Exchange Only:</strong> Seedlings with quality issues — such as being too small or abnormal — are eligible for exchange only and are not eligible for a refund.</p>
-              <p style={css(keyNote)}><strong>7-Day Reporting Limit:</strong> Customers must report any seedling issues within <strong>7 days of collection</strong>, calculated from the date on the issued Delivery Order (DO). Claims made after 7 days will not be entertained.</p>
-              <p><strong>On-Site Check at Collection:</strong> Customers (or their appointed transporters) are encouraged to inspect the seedlings at the nursery loading bay prior to departure. Once the seedlings leave the nursery premises, MJM Nursery is not liable for damage caused during loading, transit, or unloading.</p>
-              <p style={css(keyNote)}><strong>Post-Collection Care &amp; Planting:</strong> Exchanges apply only to pre-existing nursery defects. Seedlings that are damaged due to improper handling, lack of watering, extreme weather, pest / disease exposure after collection, or seedlings that have already been transplanted into the field are not eligible for exchange.</p>
+              <p style={css(itemGap)}><strong style={css(itemTitle)}>Exchange Only</strong>Seedlings with quality issues — such as being too small or abnormal — are eligible for exchange only and are not eligible for a refund.</p>
+              <p style={css(keyNote + itemGap)}><strong style={css(itemTitle)}>7-Day Reporting Limit</strong>Customers must report any seedling issues within <strong>7 days of collection</strong>, calculated from the date on the issued Delivery Order (DO). Claims made after 7 days will not be entertained.</p>
+              <p style={css(itemGap)}><strong style={css(itemTitle)}>On-Site Check at Collection</strong>Customers (or their appointed transporters) are encouraged to inspect the seedlings at the nursery loading bay prior to departure. Once the seedlings leave the nursery premises, MJM Nursery is not liable for damage caused during loading, transit, or unloading.</p>
+              <p style={css(itemGap)}><strong style={css(itemTitle)}>Post-Collection Care &amp; Planting</strong>Exchanges apply only to pre-existing nursery defects. Seedlings that are damaged due to improper handling, lack of watering, extreme weather, pest / disease exposure after collection, or seedlings that have already been transplanted into the field are not eligible for exchange.</p>
 
               <h3 style={css(h3Next)}>3. Inspection &amp; Seal Requirements</h3>
-              <p><strong>Supporting Documentation:</strong> When reporting an issue, customers must submit a request via the <strong>"Send us a Message"</strong> form on the MJM Nursery website prior to bringing the seedlings back. The submission must include the Delivery Order (DO) / Order Number along with clear photos of all affected seedlings showing the MJM Nursery seal.</p>
-              <p style={css(keyNote)}><strong>MJM Nursery Seal Required:</strong> Any seedlings returned for exchange must still carry the intact, original MJM Nursery seal. Seedlings with missing, broken, or tampered seals will not be accepted.</p>
-              <p><strong>Physical Inspection Required:</strong> Once an online report is submitted and approved, seedlings that have already left the premises must be brought back to the nursery at the customer's own transport arrangement and cost for physical inspection before an exchange can be processed.</p>
-              <p><strong>Management Approval:</strong> Every return and exchange request is subject to physical verification, review, and final approval by MJM Nursery management.</p>
+              <p style={css(itemGap)}><strong style={css(itemTitle)}>Supporting Documentation</strong>When reporting an issue, customers must submit a request via the <strong>"Send us a Message"</strong> form on the MJM Nursery website prior to bringing the seedlings back. The submission must include the Delivery Order (DO) / Order Number along with clear photos of all affected seedlings showing the MJM Nursery seal.</p>
+              <p style={css(keyNote + itemGap)}><strong style={css(itemTitle)}>MJM Nursery Seal Required</strong>Any seedlings returned for exchange must still carry the intact, original MJM Nursery seal. Seedlings with missing, broken, or tampered seals will not be accepted.</p>
+              <p style={css(itemGap)}><strong style={css(itemTitle)}>Physical Inspection Required</strong>Once an online report is submitted and approved, seedlings that have already left the premises must be brought back to the nursery at the customer's own transport arrangement and cost for physical inspection before an exchange can be processed.</p>
+              <p style={css(itemGap)}><strong style={css(itemTitle)}>Management Approval</strong>Every return and exchange request is subject to physical verification, review, and final approval by MJM Nursery management.</p>
 
               <h3 style={css(h3Next)}>4. Exchange Timeline &amp; Completion</h3>
-              <p style={css(keyNote)}><strong>14-Day Completion Window:</strong> The entire exchange process — including reporting the issue, receiving approval, returning the affected seedlings, and collecting the replacements — must be completed within <strong>14 days from the issued Delivery Order (DO) date</strong>. Any exchange claims not completed within 14 days from the DO date will be forfeited.</p>
-              <p><strong>Appointment / Collection Booking Required:</strong> Approved returns and replacement collections must be scheduled in advance during MJM Nursery's operating hours. Unannounced walk-ins without prior confirmation may not be attended to immediately.</p>
-              <p><strong>Stock Availability &amp; Extension:</strong> Replacement seedlings are subject to current nursery stock availability. If the exact type or grade is temporarily unavailable within the 14-day window, MJM Nursery management may grant a reasonable timeline extension at its discretion.</p>
-              <p><strong>One-Time Exchange Per DO:</strong> Each Delivery Order (DO) is eligible for a single exchange claim within the 7-day reporting window. Replacement seedlings issued under an approved exchange are inspected upon release and are not eligible for further exchange.</p>
+              <p style={css(itemGap)}><strong style={css(itemTitle)}>14-Day Completion Window</strong>The entire exchange process — including reporting the issue, receiving approval, returning the affected seedlings, and collecting the replacements — must be completed within <strong>14 days from the issued Delivery Order (DO) date</strong>. Any exchange claims not completed within 14 days from the DO date will be forfeited.</p>
+              <p style={css(itemGap)}><strong style={css(itemTitle)}>Appointment / Collection Booking Required</strong>Approved returns and replacement collections must be scheduled in advance during MJM Nursery's operating hours. Unannounced walk-ins without prior confirmation may not be attended to immediately.</p>
+              <p style={css(itemGap)}><strong style={css(itemTitle)}>Stock Availability &amp; Extension</strong>Replacement seedlings are subject to current nursery stock availability. If the exact type or grade is temporarily unavailable within the 14-day window, MJM Nursery management may grant a reasonable timeline extension at its discretion.</p>
+              <p style={css(itemGap)}><strong style={css(itemTitle)}>One-Time Exchange Per DO</strong>Each Delivery Order (DO) is eligible for a single exchange claim within the 7-day reporting window. Replacement seedlings issued under an approved exchange are inspected upon release and are not eligible for further exchange.</p>
             </div>
           </div>
 

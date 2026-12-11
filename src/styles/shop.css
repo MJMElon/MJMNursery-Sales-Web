@@ -1205,7 +1205,9 @@
      borderless right-aligned "See Details ›" link on the right. */
   .p-order-status-strip{display:flex;justify-content:space-between;align-items:center;padding:.75rem 1.2rem .25rem;flex-wrap:wrap;gap:.4rem;}
   .p-order-head{display:flex;justify-content:space-between;align-items:baseline;padding:0 1.2rem .9rem;border-bottom:1px solid #f0f2f0;flex-wrap:wrap;gap:.4rem;}
-  .p-order-id{font-family:'DM Sans',sans-serif;font-size:1rem;font-weight:700;letter-spacing:.02em;color:var(--text-dark);user-select:text;cursor:text;}
+  .p-order-id{font-family:'DM Sans',sans-serif;font-size:1rem;font-weight:700;letter-spacing:.02em;color:var(--green-dark);background:none;border:none;padding:0;cursor:pointer;text-align:left;display:inline-flex;align-items:center;gap:.25rem;transition:color .15s;}
+  .p-order-id:hover{color:var(--green-mid);text-decoration:underline;}
+  .p-order-id:focus-visible{outline:2px solid var(--green-mid);outline-offset:2px;border-radius:4px;}
   /* Borderless "See Details ›" link — right-aligned, understated so
      the status badge still owns the eye at the top-left. */
   .p-see-details{background:transparent;border:none;color:var(--green-dark);padding:.1rem .2rem;font-size:12px;font-weight:600;font-family:inherit;cursor:pointer;transition:color .15s,opacity .15s;white-space:nowrap;margin-left:auto;}

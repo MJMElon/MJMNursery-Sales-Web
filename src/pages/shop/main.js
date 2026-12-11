@@ -1704,10 +1704,12 @@ export function initShopMain() {
     // Load DOs linked to order numbers (via al_orders)
     var orderNumbers=orders.map(function(o){return o.order_number;}).filter(Boolean);
     var dosByAL={};
+    var dosLoaded=false;
     var attachmentsByOrder={};
     try{
       if(orderNumbers.length){
-        var{data:dos}=await _sb.from('shared_do_records').select('*').in('al_number',orderNumbers).order('created_at',{ascending:false});
+        var{data:dos,error:dosErr}=await _sb.from('shared_do_records').select('*').in('al_number',orderNumbers).order('created_at',{ascending:false});
+        if(!dosErr&&dos)dosLoaded=true;
         if(dos)dos.forEach(function(d){if(!dosByAL[d.al_number])dosByAL[d.al_number]=[];dosByAL[d.al_number].push(d);});
       }
     }catch(e){console.error('DO load error:',e);}
@@ -1813,6 +1815,7 @@ export function initShopMain() {
         sellerNote:o.seller_note||'',
         paymentMethod:o.customer_remark&&o.customer_remark.includes('Payment: offline')?'Offline Payment Method':'Online Payment Method',
         dos:dosByAL[o.order_number]||[],
+        dosLoaded:dosLoaded,
         attachments:attachmentsByOrder[o.id]||[],
         timeline:timelinesByOrder[o.id]||[],
         bookings:bookingsByOrderNum[o.order_number]||[]
@@ -2106,10 +2109,9 @@ export function initShopMain() {
     return '<div class="p-order">'+
       '<div class="p-order-status-strip">'+
         '<span class="p-badge '+pBadge(o.status)+'">'+esc(pStatusLabel(o.status))+'</span>'+
-        '<button type="button" class="p-see-details" onclick="openOrderDetail(\''+idJs+'\')">See Details ›</button>'+
       '</div>'+
       '<div class="p-order-head">'+
-        '<div class="p-order-id" title="Click to copy or highlight the order number">#'+esc(o.id)+'</div>'+
+        '<button type="button" class="p-order-id" title="Open order details" aria-label="Open details of order '+esc(o.id)+'" onclick="openOrderDetail(\''+idJs+'\')">#'+esc(o.id)+' <span aria-hidden="true">›</span></button>'+
         '<div class="p-order-date">Ordered '+esc(o.orderDate)+'</div>'+
       '</div>'+
       '<div class="p-order-body">'+
@@ -3136,7 +3138,28 @@ export function initShopMain() {
     //   2. shared_do_records — DOs allocated against the AL. Rendered as
     //      cards with their own delivery-date / qty / status because the
     //      shape is richer than a plain file row.
-    var atts=(o.attachments||[]);
+    // A DO PDF is filed as an attachment (do-pdfs/<AL>/<DO>.pdf). It is
+    // shown on its own DO card, and dropped when that DO no longer exists
+    // in the AI system (deleted there), so a deleted DO leaves no file.
+    function _doKey(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
+    function _doOfAttachment(a){
+      var url=String(a.file_url||''), nm=String(a.file_name||'');
+      var m=url.match(/\/do-pdfs\/[^/]+\/([^/?#]+)\.pdf/i);
+      if(m) return _doKey(decodeURIComponent(m[1]));
+      m=nm.match(/^(DO-[A-Za-z0-9-]+?)(_\d{4}-\d{2}-\d{2})?\.pdf$/i);
+      return m?_doKey(m[1]):'';
+    }
+    var doPdfOf={};
+    // A DO read that failed hides nothing: only a real answer narrows.
+    var dosKnown=!!o.dosLoaded;
+    var liveDos={};
+    (o.dos||[]).forEach(function(d){liveDos[_doKey(d.do_number)]=true;});
+    var atts=(o.attachments||[]).filter(function(a){
+      var k=_doOfAttachment(a);
+      if(!k) return true;
+      if(liveDos[k]){ if(!doPdfOf[k]) doPdfOf[k]=a; return false; }
+      return !dosKnown;
+    });
     var custEmail=String(o.email||'').toLowerCase();
     var customerUploads=[];
     var adminUploads=[];
@@ -3201,11 +3224,25 @@ export function initShopMain() {
             h+='</div>';
           }
           h+=_doSealsLine(d,'margin-top:.2rem;');
-          if(d.image_url&&!String(d.image_url).startsWith('data:')){
-            var doUrl  = String(d.image_url).replace(/'/g,'%27');
-            var doName = String('DO-'+(d.do_number||'')+'.pdf').replace(/'/g,'\\\'');
-            h+='<div style="margin-top:.3rem;"><button type="button" onclick="event.stopPropagation();pViewFile(\''+doUrl+'\',\''+doName+'\',\'\')" style="background:none;border:none;padding:0;font-size:10px;color:var(--green-mid);text-decoration:none;cursor:pointer;font-family:inherit;">📄 View DO Document</button></div>';
+          // The DO PDF is the attachment filed under this DO number. The
+          // file is rewritten at the same path when the DO is re-issued,
+          // so the DO time rides on the link and a cached copy is not shown.
+          // image_url is the photo taken at loading, not the DO.
+          var pdf=doPdfOf[_doKey(d.do_number)];
+          var linkStyle='background:none;border:none;padding:0;font-size:10px;color:var(--green-mid);cursor:pointer;font-family:inherit;margin-right:.8rem;';
+          var links='';
+          if(pdf&&pdf.file_url){
+            var pUrl=String(pdf.file_url).replace(/['"<>\\]/g,'');
+            pUrl+=(pUrl.indexOf('?')>-1?'&':'?')+'v='+encodeURIComponent(String(d.created_at||pdf.created_at||'').replace(/[^0-9]/g,''));
+            var pName=String('DO-'+(d.do_number||'')+'.pdf').replace(/['"<>\\]/g,'');
+            links+='<button type="button" onclick="event.stopPropagation();pViewFile(\''+pUrl+'\',\''+pName+'\',\'application/pdf\')" style="'+linkStyle+'">📄 View DO (PDF)</button>';
           }
+          if(d.image_url&&!String(d.image_url).startsWith('data:')){
+            var phUrl=String(d.image_url).replace(/['"<>\\]/g,'');
+            var phName=String('DO-'+(d.do_number||'')+'-photo.jpg').replace(/['"<>\\]/g,'');
+            links+='<button type="button" onclick="event.stopPropagation();pViewFile(\''+phUrl+'\',\''+phName+'\',\'image/jpeg\')" style="'+linkStyle+'">🖼️ View loading photo</button>';
+          }
+          if(links) h+='<div style="margin-top:.3rem;">'+links+'</div>';
           h+='</div>';
         });
       }

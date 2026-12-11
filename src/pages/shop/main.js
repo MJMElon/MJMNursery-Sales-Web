@@ -1969,6 +1969,43 @@ export function initShopMain() {
               (m.decision_note?'<div class="p-case-approve-note" style="margin-top:.35rem;white-space:pre-wrap;">'+pMsgEsc(m.decision_note)+'</div>':'')+
               '<div style="margin-top:.35rem;">Your collection number: <strong class="p-case-ea" style="font-size:14px;letter-spacing:.03em;">'+pMsgEsc(m.ex_al_number)+'</strong></div>'+booked+solved+bookBtn+'</div>';
         }
+        // The DOs the replacement was collected on, drawn the way an order
+        // shows its DOs: date, quantity, status, seals, the signed DO and the
+        // loading photo.
+        if(Array.isArray(m.ex_dos)&&m.ex_dos.length){
+          var dosH='<div style="margin-top:.7rem;font-size:10px;font-weight:700;color:var(--text-light);text-transform:uppercase;letter-spacing:.06em;">Delivery Orders</div>';
+          m.ex_dos.forEach(function(d){
+            var doDate=d.delivery_date?new Date(d.delivery_date).toLocaleDateString('en-MY',{day:'2-digit',month:'short',year:'numeric'}):'—';
+            var col=d.status==='Delivered'?'#15803d':'var(--gold)';
+            var linkStyle='background:none;border:none;padding:0;font-size:11px;color:var(--green-mid);cursor:pointer;font-family:inherit;margin-right:.8rem;';
+            var links='';
+            var docUrl=d.signed_url||'';
+            if(!docUrl&&d.pdf_path&&_sb){
+              try{ docUrl=_sb.storage.from('order-attachments').getPublicUrl(d.pdf_path).data.publicUrl||''; }catch(e){ docUrl=''; }
+              if(docUrl) docUrl+=(docUrl.indexOf('?')>-1?'&':'?')+'v='+encodeURIComponent(String(d.created_at||'').replace(/[^0-9]/g,''));
+            }
+            if(docUrl){
+              var dU=String(docUrl).replace(/['"<>\\]/g,''), dN=String((d.do_number||'DO')+'.pdf').replace(/['"<>\\]/g,'');
+              links+='<button type="button" class="p-case-do-pdf" onclick="pViewFile(\''+dU+'\',\''+dN+'\',\'application/pdf\')" style="'+linkStyle+'">📄 View signed DO (PDF)</button>';
+            }
+            var photo='';
+            if(d.image_url&&!String(d.image_url).startsWith('data:')){
+              var phU=String(d.image_url).replace(/['"<>\\]/g,''), phN=String((d.do_number||'DO')+' loading photo.jpg').replace(/['"<>\\]/g,'');
+              photo='<button type="button" class="p-do-photo" onclick="pViewFile(\''+phU+'\',\''+phN+'\',\'image/jpeg\')" aria-label="Open the loading photo of DO '+pMsgEsc(d.do_number||'')+'">'+
+                '<img src="'+phU+'" alt="Loading photo, DO '+pMsgEsc(d.do_number||'')+'" loading="lazy" onerror="this.closest(\'.p-do-photo\').style.display=\'none\'">'+
+                '<span>Loading photo</span></button>';
+            }
+            dosH+='<div class="p-case-do" style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:.5rem .7rem;margin-top:.4rem;font-size:12px;color:var(--text-mid);">'+
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;">'+
+                '<div><span style="font-weight:700;color:#15803d;">'+(/^DO/i.test(String(d.do_number||''))?'':'DO ')+pMsgEsc(d.do_number||'—')+'</span><span style="color:var(--text-light);margin-left:.5rem;font-size:11px;">'+doDate+'</span></div>'+
+                '<div><span style="margin-right:.4rem;">Qty: <strong>'+(parseInt(d.total_qty,10)||0).toLocaleString('en-MY')+'</strong></span><span style="font-weight:700;font-size:11px;color:'+col+';">'+pMsgEsc(d.status||'')+'</span></div>'+
+              '</div>'+
+              _doSealsLine(d,'margin-top:.2rem;')+
+              (links?'<div style="margin-top:.3rem;">'+links+'</div>':'')+photo+
+            '</div>';
+          });
+          dec+=dosH;
+        }
         // How it was solved: the note each linked NELOS case was solved with.
         if(m.solved_note){
           dec+='<div class="p-case-solved-note" style="'+box+'background:#f0fdf4;color:#14532d;"><strong>Solution</strong><div style="margin-top:.25rem;white-space:pre-wrap;">'+pMsgEsc(m.solved_note)+'</div></div>';

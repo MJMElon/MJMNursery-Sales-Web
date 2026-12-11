@@ -408,7 +408,7 @@ function msgNotesHtml(events) {
       '<div class="msg-note-head">' + msgWhen(n.created_at) + ' · ' + esc(n.actor_name || 'Staff') +
         (n.edited_at ? ' <span class="msg-note-edited" title="Edited ' + esc(msgWhen(n.edited_at)) + '">(edited)</span>' : '') +
         (isSolution ? ' <span class="badge badge-green">How it was solved</span>' : '') +
-        (msgMayEditNote(n) ? ' <button type="button" class="msg-note-edit" onclick="editMessageNote(' + n.id + ')" title="Edit your note">Edit</button>' : '') + '</div>' +
+        (msgMayEditNote(n) ? ' <span class="msg-icon-row">' + msgIconBtn('edit', 'editMessageNote(' + n.id + ')', 'Edit your note') + msgIconBtn('del', 'deleteMessageNote(' + n.id + ')', 'Delete your note') + '</span>' : '') + '</div>' +
       '<div class="msg-note-body" id="mmsg-note-body-' + (n.id || '') + '">' + (msgReplyChannel(n.body)
         ? '<span class="badge badge-blue">Replied by ' + esc(msgReplyChannel(n.body)) + '</span> ' + esc(msgNoteText(n.body))
         : esc(n.body)) + '</div></div>';
@@ -1070,7 +1070,7 @@ function msgIssueCardHtmlInner(m) {
     rem = step(1, !!remark, 'Remark <span class="badge badge-gray" style="font-size:10px;">Internal</span>',
       '<div id="mmsg-issue-remark-text" style="font-size:13px;white-space:pre-wrap;margin-top:.2rem;">' + (remark ? esc(remark) : '<span style="color:var(--ink4);">No remark was written.</span>') + '</div>' +
       (remark ? hint((m.issue_remark_by ? esc(m.issue_remark_by) + ' · ' : '') + (m.issue_remark_at ? msgWhen(m.issue_remark_at) : '')) : '') +
-      (!decided ? '<button class="btn btn-outline btn-sm" style="margin-top:.3rem;" onclick="editIssueRemark()">Edit remark</button>' : ''));
+      (!decided && remark && msgRemarkMine(m) ? '<div class="msg-icon-row" style="margin-top:.3rem;">' + msgIconBtn('edit', 'editIssueRemark()', 'Edit your remark') + msgIconBtn('del', 'deleteIssueRemark()', 'Delete your remark') + '</div>' : ''));
   } else {
     rem = step(1, false, 'Remark <span class="badge badge-gray" style="font-size:10px;">Internal</span>',
       '<textarea class="form-input" id="mmsg-issue-remark" rows="2" placeholder="e.g. 30 seedlings broken on arrival, photos checked" style="margin-top:.3rem;">' + esc(remark) + '</textarea>' +
@@ -1080,14 +1080,16 @@ function msgIssueCardHtmlInner(m) {
       hint('Only staff see this. Save it, then open a NELOS case and decide.'));
   }
 
-  // 2. NELOS
+  // 2. NELOS case numbers, keyed by hand. One NELOS knows links to it.
   var nelos = hasRemark
     ? '<div class="msg-issue-row msg-nelos-block"><span class="msg-issue-tick' + (m.nelos_solved_at ? ' done' : '') + '">' + (m.nelos_solved_at ? '✓' : '2') + '</span>' +
-        '<div style="flex:1;"><div style="display:flex;align-items:center;gap:.5rem;"><strong>NELOS cases</strong>' +
-        '<button class="btn btn-outline btn-sm" id="mmsg-nelos-btn" onclick="openNelosForIssue()" title="Open a NELOS case" style="padding:.1rem .55rem;font-weight:700;">+</button></div>' +
-        '<div id="mmsg-nelos-list" style="margin-top:.3rem;font-size:12px;color:var(--ink3);">' +
-          (m.nelos_case_id ? 'Loading…' : 'None opened yet. Press + to open one.') + '</div></div></div>'
-    : step(2, false, '<span style="color:var(--ink4);">NELOS cases</span>', hint('Save the remark first.'));
+        '<div style="flex:1;min-width:0;"><strong>NELOS case number</strong>' +
+        '<div id="mmsg-nelos-list" style="margin-top:.3rem;font-size:12px;color:var(--ink3);">Loading…</div>' +
+        '<div style="display:flex;gap:.4rem;margin-top:.35rem;flex-wrap:wrap;">' +
+          '<input class="form-input" id="mmsg-nelos-no" placeholder="e.g. NLS-0280" style="max-width:180px;" onkeydown="if(event.key===\'Enter\'){event.preventDefault();addNelosCaseNo();}">' +
+          '<button class="btn btn-outline btn-sm" id="mmsg-nelos-add" onclick="addNelosCaseNo()">Add</button></div>' +
+        hint('Key the NELOS case number. A number NELOS has links to that case. Add as many as needed.') + '</div></div>'
+    : step(2, false, '<span style="color:var(--ink4);">NELOS case number</span>', hint('Save the remark first.'));
 
   // 3. Decision
   var dec;
@@ -1138,7 +1140,22 @@ function msgRejectReason() {
   var e = (MSG_EVENTS || []).filter(function (x) { return x.kind === 'note' && String(x.body || '').indexOf(pre) === 0; }).slice(-1)[0];
   return e ? String(e.body).slice(pre.length) : '';
 }
+// The remark is changed or deleted by the person who wrote it, nobody else.
+// A remark saved before its author was recorded by login can be changed by
+// anybody, which is what the database allows too.
+function msgRemarkMine(m) {
+  return !m.issue_remark_by_id || (window.__SW_USER_ID__ && m.issue_remark_by_id === window.__SW_USER_ID__);
+}
 function editIssueRemark() { MSG_REMARK_EDIT = true; renderMessageDetail(); }
+async function deleteIssueRemark() {
+  var m = MSG_CURRENT; if (!m) return;
+  if (!msgRemarkMine(m)) { toast('Only the person who wrote the remark can delete it', 'error'); return; }
+  if (!confirm('Delete the remark?')) return;
+  var r = await sb.rpc('salesweb_clear_issue_remark', { p_id: m.id });
+  if (r.error) { toast('Error: ' + r.error.message, 'error'); return; }
+  toast('Remark deleted');
+  await reloadCurrentMessage();
+}
 function cancelIssueRemark() { MSG_REMARK_EDIT = false; renderMessageDetail(); }
 async function saveIssueRemark() {
   var m = MSG_CURRENT; if (!m) return;
@@ -1176,16 +1193,46 @@ async function msgFillNelosList(m) {
   if (!r.error) rows = r.data || [];
   else if (m.nelos_case_id) rows = [{ case_no: m.nelos_case_no, status: m.nelos_solved_at ? 'resolved' : 'open', solved_at: m.nelos_solved_at, solved_by: m.nelos_solved_by }];
   if (MSG_CURRENT !== m || !document.body.contains(box)) return;
-  if (!rows.length) { box.textContent = 'None opened yet. Press + to open one.'; return; }
+  if (!rows.length) { box.textContent = 'None added yet.'; return; }
+  var key = function (x) { return String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+  var keyed = (m.nelos_case_nos || []).map(key);
   box.innerHTML = rows.map(function (c) {
+    var none = c.status === 'not_found' || c.id == null;
     var done = c.status === 'resolved' || c.status === 'closed';
-    return '<div style="display:flex;gap:.4rem;align-items:baseline;padding:.15rem 0;">' +
-      '<span style="color:' + (done ? 'var(--green)' : 'var(--amber)') + ';font-weight:700;">' + (done ? '✓' : '…') + '</span>' +
-      '<span><strong style="color:var(--ink1,inherit);">' + esc(c.case_no || String(c.id || '')) + '</strong>' +
-      (c.title ? ' · ' + esc(c.title) : '') + ' · ' +
-      (done ? 'Solved ' + msgWhen(c.solved_at) + (c.solved_by ? ' by ' + esc(c.solved_by) : '') : 'Open in NELOS, not solved yet') +
-      '</span></div>';
+    var mine = keyed.indexOf(key(c.case_no)) >= 0;
+    return '<div style="display:flex;gap:.4rem;align-items:center;padding:.15rem 0;">' +
+      '<span style="color:' + (none ? 'var(--ink4)' : done ? 'var(--green)' : 'var(--amber)') + ';font-weight:700;">' + (none ? '?' : done ? '✓' : '…') + '</span>' +
+      '<span style="flex:1;min-width:0;"><strong style="color:var(--ink1,inherit);">' + esc(c.case_no || String(c.id || '')) + '</strong>' +
+      (none ? ' · not found in NELOS yet. It links by itself once that case exists.'
+        : (c.title ? ' · ' + esc(c.title) : '') + ' · ' +
+          (done ? 'Solved ' + msgWhen(c.solved_at) + (c.solved_by ? ' by ' + esc(c.solved_by) : '') : 'Open in NELOS, not solved yet')) +
+      '</span>' + (mine ? msgIconBtn('del', 'removeNelosCaseNo(\'' + esc(String(c.case_no).replace(/'/g, '')) + '\')', 'Take this case number off') : '') + '</div>';
   }).join('');
+}
+
+async function addNelosCaseNo() {
+  var m = MSG_CURRENT; if (!m) return;
+  var el = document.getElementById('mmsg-nelos-no');
+  var no = el ? el.value.trim() : '';
+  if (!no) { toast('Key the NELOS case number', 'error'); if (el) el.focus(); return; }
+  var btn = document.getElementById('mmsg-nelos-add'); if (btn) { btn.disabled = true; btn.textContent = 'Adding…'; }
+  var r = await sb.rpc('salesweb_link_nelos_case', { p_id: m.id, p_no: no });
+  if (r.error) {
+    toast(/salesweb_link_nelos_case|schema cache|does not exist/i.test(r.error.message || '')
+      ? 'Not added: run RUN_ME_order_issue_nelos_case_numbers.sql in Supabase first' : 'Error: ' + r.error.message, 'error');
+    if (btn) { btn.disabled = false; btn.textContent = 'Add'; }
+    return;
+  }
+  toast('NELOS case ' + r.data + ' added');
+  await reloadCurrentMessage();
+}
+async function removeNelosCaseNo(no) {
+  var m = MSG_CURRENT; if (!m) return;
+  if (!confirm('Take NELOS case ' + no + ' off this case?')) return;
+  var r = await sb.rpc('salesweb_unlink_nelos_case', { p_id: m.id, p_no: no });
+  if (r.error) { toast('Error: ' + r.error.message, 'error'); return; }
+  toast('Taken off');
+  await reloadCurrentMessage();
 }
 
 async function decideOrderIssue(decision) {
@@ -1211,134 +1258,12 @@ async function decideOrderIssue(decision) {
   await reloadCurrentMessage();
 }
 
-// The NELOS case form, opened over the message. What it offers (systems,
-// categories, people) comes from salesweb_nelos_options, so somebody on
-// the Sales Web who does not hold NELOS can still open a case here.
-async function openNelosForIssue() {
-  var m = MSG_CURRENT; if (!m) return;
-  var opt = await sb.rpc('salesweb_nelos_options');
-  if (opt.error) { toast('Could not load the NELOS lists: ' + opt.error.message, 'error'); return; }
-  var o = opt.data || {};
-  var mods = o.modules || [], cats = o.categories || [], people = o.people || [];
-  var photos = msgPhotoPaths(m);
-  var title = 'Order Issue ' + (m.order_number ? '#' + m.order_number : '') + (m.do_number ? ' / ' + m.do_number : '') + ' — ' + (m.name || '');
-  var desc = m.message + '\n\nCustomer: ' + (m.name || '') + (m.phone ? ', ' + m.phone : '') + (m.email ? ', ' + m.email : '') +
-    '\nOrder: ' + (m.order_number || '-') + '   DO: ' + (m.do_number || '-') + '\nSales Web case: ' + m.ref;
-  var optList = function (rows, valKey, labKey, blank) {
-    return '<option value="">' + blank + '</option>' + rows.map(function (r) { return '<option value="' + esc(r[valKey]) + '">' + esc(r[labKey] || r[valKey]) + '</option>'; }).join('');
-  };
-  var box = document.createElement('div');
-  box.className = 'msg-nelos-overlay';
-  box.innerHTML =
-    '<div class="msg-nelos-modal" role="dialog" aria-modal="true" aria-label="Open a NELOS case">' +
-      '<div class="msg-nelos-head"><strong>Open a NELOS case</strong><button class="btn btn-outline btn-sm" data-x>✕</button></div>' +
-      '<label class="msg-field-label">Title</label><input class="form-input" id="nl-title" value="' + esc(title) + '">' +
-      '<label class="msg-field-label">Description</label><textarea class="form-input" id="nl-desc" rows="5">' + esc(desc) + '</textarea>' +
-      '<div class="msg-nelos-grid">' +
-        '<div><label class="msg-field-label">Case category</label><select class="form-input" id="nl-cat">' + optList(cats, 'name', 'name', '— None —') + '</select></div>' +
-        '<div><label class="msg-field-label">Priority</label><select class="form-input" id="nl-pri"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>' +
-        '<div><label class="msg-field-label">Assigned to (system)</label><select class="form-input" id="nl-module">' + optList(mods, 'key', 'label', '— Choose —') + '</select></div>' +
-        '<div><label class="msg-field-label">Due date</label><input class="form-input" id="nl-due" type="date"></div>' +
-        '<div class="msg-nelos-pics"><label class="msg-field-label">Person in charge (up to 3)</label>' +
-          '<div class="msg-nelos-pic-row">' +
-            '<select class="form-input" id="nl-person"></select>' +
-            '<select class="form-input" id="nl-person2"></select>' +
-            '<select class="form-input" id="nl-person3"></select>' +
-          '</div><div class="msg-nelos-pic-note" id="nl-pic-note"></div></div>' +
-      '</div>' +
-      '<div style="font-size:12px;color:var(--ink3);margin-top:.5rem;">' + (photos.length ? photos.length + ' photo' + (photos.length > 1 ? 's' : '') + ' from the customer will be attached to the NELOS case.' : 'No photos to attach.') + '</div>' +
-      '<div class="msg-nelos-foot"><button class="btn btn-outline" data-x>Cancel</button><button class="btn btn-primary" id="nl-go">Open NELOS case</button></div>' +
-    '</div>';
-  document.body.appendChild(box);
-  var close = function () { box.remove(); };
-  box.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = close; });
-  box.addEventListener('mousedown', function (e) { if (e.target === box) close(); });
-  // THE PEOPLE ARE THE SYSTEM'S: only those NELOS files under the chosen
-  // system (Case Handlers) are offered, never everybody.
-  var PIC_IDS = ['#nl-person', '#nl-person2', '#nl-person3'];
-  var PIC_BLANK = ['— Choose —', '+ 2nd PIC (optional)', '+ 3rd PIC (optional)'];
-  var inSystem = function (key) {
-    return people.filter(function (p) { return key && p.module === key; });
-  };
-  var fillPics = function () {
-    var key = box.querySelector('#nl-module').value;
-    var staff = inSystem(key);
-    PIC_IDS.forEach(function (sel, i) {
-      var el = box.querySelector(sel), keep = el.value;
-      el.innerHTML = '<option value="">' + (key ? (staff.length ? PIC_BLANK[i] : '— Nobody in this system —') : '— Choose a system first —') + '</option>' +
-        staff.map(function (p) { return '<option value="' + esc(p.id) + '">' + (p.seat_no ? '#' + p.seat_no + ' ' : '') + esc(p.name || p.email) + '</option>'; }).join('');
-      el.disabled = !staff.length;
-      if (staff.some(function (p) { return p.id === keep; })) el.value = keep;
-    });
-    var label = (mods.find(function (x) { return x.key === key; }) || {}).label || key;
-    box.querySelector('#nl-pic-note').textContent = !key ? ''
-      : staff.length ? staff.length + ' ' + (staff.length > 1 ? 'people handle' : 'person handles') + ' ' + label + ' in NELOS.'
-      : 'Nobody is set up for ' + label + ' on NELOS Case Handlers yet.';
-  };
-  var seatHolder = function (key, seat) {
-    if (!key || seat == null) return '';
-    var p = people.find(function (x) { return x.module === key && Number(x.seat_no) === Number(seat); });
-    return p ? p.id : '';
-  };
-  // Choosing the category says where it goes: its system, the PIC set on
-  // Case Routing (a person, or a seat resolved to whoever holds it), and
-  // the category priority and days to solve.
-  box.querySelector('#nl-cat').onchange = function () {
-    var name = this.value;
-    var c = cats.find(function (x) { return x.name === name; });
-    if (!c) return;
-    var mod = box.querySelector('#nl-module');
-    if (c.module) { mod.value = c.module; fillPics(); }
-    var want = c.pic_user_id ? String(c.pic_user_id) : seatHolder(c.module, c.pic_seat_no);
-    var p1 = box.querySelector('#nl-person');
-    if (want && Array.prototype.some.call(p1.options, function (o) { return o.value === want; })) p1.value = want;
-    if (c.default_priority && /^(low|normal|high|urgent)$/.test(c.default_priority)) box.querySelector('#nl-pri').value = c.default_priority;
-    if (c.default_days != null && !box.querySelector('#nl-due').value) {
-      var d = new Date(); d.setDate(d.getDate() + Number(c.default_days));
-      box.querySelector('#nl-due').value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    }
-  };
-  box.querySelector('#nl-module').onchange = fillPics;
-  fillPics();
-  var chosenPics = function () {
-    var out = [];
-    PIC_IDS.forEach(function (sel) { var v = box.querySelector(sel).value; if (v && out.indexOf(v) < 0) out.push(v); });
-    return out;
-  };
-  box.querySelector('#nl-go').onclick = async function () {
-    var go = this;
-    var t = box.querySelector('#nl-title').value.trim();
-    if (!t) { toast('Give the NELOS case a title', 'error'); return; }
-    if (!box.querySelector('#nl-module').value) { toast('Choose which system it is assigned to', 'error'); return; }
-    go.disabled = true; go.textContent = photos.length ? 'Attaching photos…' : 'Opening…';
-    // The customer photos are private. A copy goes into nelos-photos so the
-    // NELOS case can show them like any other case photo.
-    var urls = [], failed = 0;
-    for (var i = 0; i < photos.length; i++) {
-      try {
-        var dl = await sb.storage.from(MSG_PHOTO_BUCKET).download(photos[i]);
-        if (dl.error || !dl.data) throw dl.error || new Error('no file');
-        var ext = (photos[i].split('.').pop() || 'jpg').toLowerCase().slice(0, 5);
-        var dest = 'salesweb/' + m.ref + '/' + (i + 1) + '.' + ext;
-        var up = await sb.storage.from('nelos-photos').upload(dest, dl.data, { upsert: true, contentType: dl.data.type || 'image/jpeg' });
-        if (up.error) throw up.error;
-        urls.push(sb.storage.from('nelos-photos').getPublicUrl(dest).data.publicUrl);
-      } catch (e) { failed++; }
-    }
-    go.textContent = 'Opening…';
-    var r = await sb.rpc('salesweb_open_nelos_case', {
-      p_id: m.id, p_title: t, p_description: box.querySelector('#nl-desc').value,
-      p_category: box.querySelector('#nl-cat').value || null, p_priority: box.querySelector('#nl-pri').value,
-      p_module: box.querySelector('#nl-module').value, p_assignees: chosenPics().length ? chosenPics() : null,
-      p_due: box.querySelector('#nl-due').value || null, p_photo_urls: urls.length ? urls : null,
-    });
-    if (r.error) { go.disabled = false; go.textContent = 'Open NELOS case'; toast('Error: ' + r.error.message, 'error'); return; }
-    close();
-    toast('NELOS case ' + r.data + ' opened' + (failed ? ' (' + failed + ' photo' + (failed > 1 ? 's' : '') + ' could not be attached)' : ''), failed ? 'error' : undefined);
-    await reloadCurrentMessage();
-  };
+// Small icon buttons for edit and delete, drawn the same everywhere.
+var MSG_ICON_EDIT = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+var MSG_ICON_DEL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
+function msgIconBtn(kind, onclick, title) {
+  return '<button type="button" class="msg-icon-btn' + (kind === 'del' ? ' del' : '') + '" onclick="' + onclick + '" title="' + esc(title) + '" aria-label="' + esc(title) + '">' + (kind === 'del' ? MSG_ICON_DEL : MSG_ICON_EDIT) + '</button>';
 }
-
 
 // ── Customer informed (every topic but Order Issue) ─────────────────
 // A tick and a date in Notes: "I have told the customer, on this day".
@@ -1426,7 +1351,22 @@ async function saveMessageInformed() {
 // The database holds the same rule: staff may update a note only where
 // actor_id is their own login, and only its body.
 function msgMayEditNote(n) {
-  return !!(n && n.kind === 'note' && n.id && n.actor_id && window.__SW_USER_ID__ && n.actor_id === window.__SW_USER_ID__);
+  // The notes the Order Issue decision writes are not yours to change: the
+  // reject reason the customer reads is one of them.
+  return !!(n && n.kind === 'note' && n.id && n.actor_id && window.__SW_USER_ID__ && n.actor_id === window.__SW_USER_ID__ &&
+    String(n.body || '').indexOf('Order issue ') !== 0);
+}
+async function deleteMessageNote(id) {
+  var n = (MSG_EVENTS || []).find(function (e) { return e.id === id; });
+  if (!msgMayEditNote(n)) { toast('Only the person who wrote this note can delete it', 'error'); return; }
+  if (!confirm('Delete this note?')) return;
+  var r = await sb.from('salesweb_message_events').delete().eq('id', id).eq('actor_id', window.__SW_USER_ID__).select('id');
+  if (r.error || !r.data || !r.data.length) {
+    toast(r.error ? 'Error: ' + r.error.message : 'Not deleted: the database does not allow it yet (run RUN_ME_order_issue_nelos_case_numbers.sql)', 'error');
+    return;
+  }
+  toast('Note deleted');
+  await reloadCurrentMessage();
 }
 function msgNoteText(body) {
   var b = String(body || '');

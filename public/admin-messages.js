@@ -1097,6 +1097,7 @@ function msgIssueCardHtmlInner(m) {
   if (m.issue_decision === 'approved') {
     dec = step(3, true, 'Approved ' + seen,
       '<div style="font-size:13px;margin-top:.2rem;">Replace <strong>' + Number(m.issue_qty || 0).toLocaleString('en-MY') + '</strong> seedlings</div>' +
+      (m.issue_note ? '<div style="font-size:12.5px;margin-top:.2rem;white-space:pre-wrap;">' + esc(m.issue_note) + '</div>' : '') +
       '<div style="font-size:12px;color:var(--ink3);">Replacement AL <strong>' + esc(m.ex_al_number || '') + '</strong>' +
       (m.issue_decided_by ? ' · ' + esc(m.issue_decided_by) : '') + (m.issue_decided_at ? ' · ' + msgWhen(m.issue_decided_at) : '') + '</div>' +
       '<div style="font-size:12px;margin-top:.2rem;' + (m.collected_at ? 'color:var(--green);' : 'color:var(--amber);') + '">' +
@@ -1118,7 +1119,10 @@ function msgIssueCardHtmlInner(m) {
         '<div id="mmsg-dec-approved" style="display:none;margin-top:.4rem;">' +
           '<label class="msg-field-label">Seedlings approved</label>' +
           '<input class="form-input" id="mmsg-issue-qty" type="number" min="1" step="1" placeholder="Seedlings to replace" style="max-width:190px;">' +
-          hint('The customer sees this number. A replacement AL (EA-) is created for it.') + '</div>' +
+          hint('The customer sees this number. A replacement AL (EA-) is created for it.') +
+          '<label class="msg-field-label" style="margin-top:.4rem;">Details (optional)</label>' +
+          '<textarea class="form-input" id="mmsg-issue-approve-note" rows="2" placeholder="What is approved, for the customer"></textarea>' +
+          hint('The customer sees these details with the approval.') + '</div>' +
         '<div id="mmsg-dec-rejected" style="display:none;margin-top:.4rem;">' +
           '<label class="msg-field-label">Reason</label>' +
           '<textarea class="form-input" id="mmsg-issue-note" rows="2" placeholder="Why the whole case is rejected"></textarea>' +
@@ -1244,6 +1248,8 @@ async function decideOrderIssue(decision) {
   var noteEl = document.getElementById('mmsg-issue-note');
   var qty = qtyEl ? parseInt(qtyEl.value, 10) : NaN;
   var note = noteEl ? noteEl.value.trim() : '';
+  var apNoteEl = document.getElementById('mmsg-issue-approve-note');
+  var apNote = apNoteEl ? apNoteEl.value.trim() : '';
   if (decision === 'approved') {
     if (!(qty > 0)) { toast('Key how many seedlings to replace', 'error'); if (qtyEl) qtyEl.focus(); return; }
     if (!confirm('Approve ' + m.ref + '?\n\nA replacement AL for ' + qty + ' seedlings will be created for this customer. It cannot be undone from here.')) return;
@@ -1253,7 +1259,7 @@ async function decideOrderIssue(decision) {
   }
   var btn = document.getElementById('mmsg-decide');
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
-  var r = await sb.rpc('salesweb_decide_order_issue', { p_id: m.id, p_decision: decision, p_qty: decision === 'approved' ? qty : null, p_note: decision === 'rejected' ? note : null });
+  var r = await sb.rpc('salesweb_decide_order_issue', { p_id: m.id, p_decision: decision, p_qty: decision === 'approved' ? qty : null, p_note: decision === 'rejected' ? note : (apNote || null) });
   if (r.error) { toast('Error: ' + r.error.message, 'error'); await reloadCurrentMessage(); return; }
   toast(decision === 'approved' ? 'Approved. Replacement AL ' + r.data + ' created' : 'Rejected');
   await reloadCurrentMessage();

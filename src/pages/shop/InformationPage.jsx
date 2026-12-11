@@ -1,5 +1,6 @@
 import React from 'react';
 import { css } from './css.js';
+import { CONSENT_DECLARATION, CONSENT_HEAD, CONSENT_TERMS } from './consentTerms.js';
 
 // INFORMATION PAGE — markup 1:1 from public/index.html.
 const cardStyle = 'background:#fff;border-radius:16px;padding:2.5rem;border:1px solid rgba(0,0,0,.06);line-height:1.8;color:var(--text-mid);font-size:14px;';
@@ -137,22 +138,13 @@ export default function InformationPage() {
             </div>
           </div>
 
-          {/* Customer Collection Policy */}
+          {/* Customer Collection Policy: the eleven terms the customer ticks
+              and signs on the Admin Portal at collection. The words are
+              consentTerms.js, a word-for-word copy of the Admin Portal one
+              (Mobile/src/lib/consentTerms.js), so the website says what the
+              customer will be asked to sign. */}
           <div className="policy-content" id="pol-collection">
-            <div style={css(cardStyle)}>
-              <p style={css('background:var(--green-pale);color:var(--green-dark);padding:1rem 1.5rem;border-radius:10px;font-weight:500;margin-bottom:1.5rem;')}>The following customer responsibilities apply at the point of collection. Please read carefully before arriving at the nursery.</p>
-              <h3 style={css(h3First)}>1. Physical Verification</h3>
-              <p>Customer must verify the number of identification stickers matches the total purchase quantity before proceeding to the nursery.</p>
-              <h3 style={css(h3Next)}>2. Selection &amp; Quality Control</h3>
-              <p>Seedling selection is the sole responsibility of the customer. Applying a sticker to a polybag constitutes formal and final acceptance of that seedling's health, size, and quality.</p>
-              <p><strong>Worker Assistance Disclaimer:</strong> If the customer requests nursery staff to assist with or perform the marking/sticking on their behalf, the customer assumes all risk regarding the selection. The company shall not be held liable for the quality or characteristics of seedlings selected by staff under the customer's instruction.</p>
-              <h3 style={css(h3Next)}>3. Loading Accuracy</h3>
-              <p>Customer is responsible for verifying the final count loaded onto the vehicle. Any discrepancies must be raised before signing the Delivery Order (DO).</p>
-              <h3 style={css(h3Next)}>4. Finality of Sale</h3>
-              <p>Post-signature of the DO, the company is absolved of all liability regarding seedling health, replacement, or exchange.</p>
-              <h3 style={css(h3Next)}>5. Administrative Accuracy</h3>
-              <p>Upon completion, the Borang Akuan (L3) must be checked. Any administrative errors must be corrected at the site office immediately prior to departure.</p>
-            </div>
+            <CollectionConsent />
           </div>
 
           {/* Return & Exchange Policy */}
@@ -221,6 +213,28 @@ export default function InformationPage() {
         </div>
       </div>
 
+    </div>
+  );
+}
+
+// The collection consent, in English (the language of this site). The
+// customer signs it on the Admin Portal, where it is also in Chinese and Malay.
+const warnNote = 'background:#fdecec;border-left:3px solid #dc2626;padding:.6rem 1rem;border-radius:6px;color:#b91c1c;';
+
+function CollectionConsent() {
+  return (
+    <div style={css(cardStyle)}>
+      <p style={css('background:var(--green-pale);color:var(--green-dark);padding:1rem 1.5rem;border-radius:10px;font-weight:500;margin-bottom:1.5rem;')}>At collection the customer ticks each of the following 11 terms, one by one, and signs the Customer Consent. Please read them before arriving at the nursery.</p>
+      {CONSENT_TERMS.map((t, i) => (
+        <div key={i} className="consent-term" style={css(t.warn ? warnNote + itemGap : itemGap)}>
+          <h3 style={css((i === 0 ? h3First : h3Next) + (t.warn ? 'color:#b91c1c;' : ''))}>{i + 1}. {t.title.en}</h3>
+          <p style={css('margin:0;')}>{t.body.en}</p>
+        </div>
+      ))}
+      <div className="consent-declaration" style={css('margin-top:1.5rem;background:#d9ead3;border-radius:10px;padding:1rem 1.5rem;color:var(--text-dark);')}>
+        <strong style={css('display:block;margin-bottom:.3rem;')}>{CONSENT_HEAD.declaration.en}</strong>
+        {CONSENT_DECLARATION.en}
+      </div>
     </div>
   );
 }

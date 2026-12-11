@@ -1240,6 +1240,10 @@
   .p-order-id:focus-visible{outline:2px solid var(--green-mid);outline-offset:2px;border-radius:4px;}
   /* Borderless "See Details ›" link — right-aligned, understated so
      the status badge still owns the eye at the top-left. */
+  .p-case-photo{padding:0;border:none;background:none;cursor:pointer;border-radius:8px;}
+  .p-case-photo img{width:110px;height:110px;object-fit:cover;border-radius:8px;border:1px solid #e5e7eb;display:block;transition:transform .15s,box-shadow .15s;}
+  .p-case-photo:hover img{transform:translateY(-1px);box-shadow:0 4px 12px rgba(41,75,50,.15);}
+  .p-case-photo:focus-visible{outline:2px solid var(--green-mid);outline-offset:2px;}
   .p-att-thumb{width:44px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--green-pale);cursor:pointer;flex:none;background:var(--cream);}
   .p-do-photo{display:block;margin-top:.45rem;padding:0;border:none;background:none;cursor:pointer;text-align:left;font-family:inherit;max-width:100%;}
   .p-do-photo img{display:block;width:100%;max-width:260px;max-height:180px;object-fit:cover;border-radius:8px;border:1px solid #bbf7d0;background:#fff;}

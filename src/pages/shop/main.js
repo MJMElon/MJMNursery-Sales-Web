@@ -3187,8 +3187,13 @@ export function initShopMain() {
         var safeUrl=String(a.file_url||'').replace(/[\\'"<>]/g,'');
         var safeName=String(a.file_name||'file').replace(/[\\'"<>]/g,'');
         var safeType=String(a.file_type||'').replace(/[\\'"<>]/g,'');
+        // A picture is shown, not only named: its thumbnail opens it full size.
+        var isImg=/^image\//i.test(safeType)||/\.(png|jpe?g|gif|webp|bmp)(\?|$)/i.test(safeUrl)||/\.(png|jpe?g|gif|webp|bmp)$/i.test(safeName);
+        var lead=isImg
+          ? '<img src="'+safeUrl+'" alt="'+esc(a.file_name||'photo')+'" loading="lazy" class="p-att-thumb" onclick="pViewFile(\''+safeUrl+'\',\''+safeName+'\',\''+safeType+'\')" onerror="this.outerHTML=\'<span>🖼️</span>\'">'
+          : '<span>'+icon+'</span>';
         return '<div style="display:flex;align-items:center;gap:.5rem;padding:.4rem .6rem;background:#fff;border:1px solid var(--green-pale);border-radius:8px;margin-bottom:.3rem;font-size:12px;">'+
-          '<span>'+icon+'</span>'+
+          lead+
           '<span style="flex:1;color:var(--text-dark);font-weight:500;word-break:break-all;">'+esc(a.file_name||'file')+'</span>'+
           (dt?'<span style="font-size:10px;color:var(--text-light);white-space:nowrap;">'+dt+'</span>':'')+
           '<button type="button" onclick="pViewFile(\''+safeUrl+'\',\''+safeName+'\',\''+safeType+'\')" style="background:var(--green-dark);color:#fff;border:none;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:.3rem .65rem;border-radius:6px;cursor:pointer;font-family:inherit;">View</button>'+
@@ -3230,19 +3235,22 @@ export function initShopMain() {
           // image_url is the photo taken at loading, not the DO.
           var pdf=doPdfOf[_doKey(d.do_number)];
           var linkStyle='background:none;border:none;padding:0;font-size:10px;color:var(--green-mid);cursor:pointer;font-family:inherit;margin-right:.8rem;';
-          var links='';
+          var links='', photoHtml='';
           if(pdf&&pdf.file_url){
             var pUrl=String(pdf.file_url).replace(/['"<>\\]/g,'');
             pUrl+=(pUrl.indexOf('?')>-1?'&':'?')+'v='+encodeURIComponent(String(d.created_at||pdf.created_at||'').replace(/[^0-9]/g,''));
-            var pName=String('DO-'+(d.do_number||'')+'.pdf').replace(/['"<>\\]/g,'');
+            var pName=String((d.do_number||'DO')+'.pdf').replace(/['"<>\\]/g,'');
             links+='<button type="button" onclick="event.stopPropagation();pViewFile(\''+pUrl+'\',\''+pName+'\',\'application/pdf\')" style="'+linkStyle+'">📄 View DO (PDF)</button>';
           }
           if(d.image_url&&!String(d.image_url).startsWith('data:')){
             var phUrl=String(d.image_url).replace(/['"<>\\]/g,'');
-            var phName=String('DO-'+(d.do_number||'')+'-photo.jpg').replace(/['"<>\\]/g,'');
-            links+='<button type="button" onclick="event.stopPropagation();pViewFile(\''+phUrl+'\',\''+phName+'\',\'image/jpeg\')" style="'+linkStyle+'">🖼️ View loading photo</button>';
+            var phName=String((d.do_number||'DO')+' loading photo.jpg').replace(/['"<>\\]/g,'');
+            var photoHtml='<button type="button" class="p-do-photo" onclick="event.stopPropagation();pViewFile(\''+phUrl+'\',\''+phName+'\',\'image/jpeg\')" aria-label="Open the loading photo of DO '+esc(d.do_number||'')+'">'+
+              '<img src="'+phUrl+'" alt="Loading photo, DO '+esc(d.do_number||'')+'" loading="lazy" onerror="this.closest(\'.p-do-photo\').style.display=\'none\'">'+
+              '<span>Loading photo</span></button>';
           }
           if(links) h+='<div style="margin-top:.3rem;">'+links+'</div>';
+          if(photoHtml) h+=photoHtml;
           h+='</div>';
         });
       }

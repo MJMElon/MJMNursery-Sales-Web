@@ -19,7 +19,7 @@ const page = fs.readFileSync(path.join(root, 'src', 'pages', 'shop', 'Informatio
   try { T = await import(termsFile); } catch (e) { is('threw: ' + e.message, 'loads', 'consentTerms.js loads'); }
   if (T) {
     is(T.CONSENT_TERMS.length, 11, 'eleven terms');
-    is(T.CONSENT_TERMS.map((t, i) => (t.warn ? i + 1 : 0)).filter(Boolean), [4], 'Seal Retention is the one marked');
+    is(T.CONSENT_TERMS.some((t) => t.warn), false, 'no term is marked red');
   }
   is(/from '\.\/consentTerms\.js'/.test(page) && /CONSENT_TERMS\.map\(/.test(page), true, 'the Collection tab draws the consent terms');
   is(/t\.title\.en/.test(page) && /t\.body\.en/.test(page) && !/t\.title\[|t\.body\[/.test(page), true, 'in English only');

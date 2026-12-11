@@ -1202,7 +1202,8 @@ async function msgFillNelosList(m) {
     var mine = keyed.indexOf(key(c.case_no)) >= 0;
     return '<div style="display:flex;gap:.4rem;align-items:center;padding:.15rem 0;">' +
       '<span style="color:' + (none ? 'var(--ink4)' : done ? 'var(--green)' : 'var(--amber)') + ';font-weight:700;">' + (none ? '?' : done ? '✓' : '…') + '</span>' +
-      '<span style="flex:1;min-width:0;"><strong style="color:var(--ink1,inherit);">' + esc(c.case_no || String(c.id || '')) + '</strong>' +
+      '<span style="flex:1;min-width:0;">' + (none ? '<strong style="color:var(--ink1,inherit);">' + esc(c.case_no || '') + '</strong>'
+        : '<a href="https://ai.mjmnursery.com/nelos/nelos_case.html?id=' + encodeURIComponent(c.id) + '" target="_blank" rel="noopener" title="Open this case in NELOS" style="font-weight:700;color:var(--green-dark,#1b4332);text-decoration:underline;">' + esc(c.case_no || String(c.id)) + ' ↗</a>') +
       (none ? ' · not found in NELOS yet. It links by itself once that case exists.'
         : (c.title ? ' · ' + esc(c.title) : '') + ' · ' +
           (done ? 'Solved ' + msgWhen(c.solved_at) + (c.solved_by ? ' by ' + esc(c.solved_by) : '') : 'Open in NELOS, not solved yet')) +

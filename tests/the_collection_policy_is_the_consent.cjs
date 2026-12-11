@@ -24,6 +24,7 @@ const page = fs.readFileSync(path.join(root, 'src', 'pages', 'shop', 'Informatio
   is(/from '\.\/consentTerms\.js'/.test(page) && /CONSENT_TERMS\.map\(/.test(page), true, 'the Collection tab draws the consent terms');
   is(/t\.title\.en/.test(page) && /t\.body\.en/.test(page) && !/t\.title\[|t\.body\[/.test(page), true, 'in English only');
   is(/CONSENT_DECLARATION\.en/.test(page), true, 'with the customer declaration');
+  is(/t\.warn|#dc2626|#b91c1c/.test(page), false, 'no term is set in red on the website');
   is(/Loading Accuracy|Finality of Sale/.test(page), false, 'the old five terms are gone');
   const mobile = path.join(root, '..', 'Mobile', 'src', 'lib', 'consentTerms.js');
   if (fs.existsSync(mobile)) is(fs.readFileSync(mobile, 'utf8') === fs.readFileSync(termsFile, 'utf8'), true, 'word for word the Admin Portal copy');

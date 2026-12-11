@@ -219,15 +219,14 @@ export default function InformationPage() {
 
 // The collection consent, in English (the language of this site). The
 // customer signs it on the Admin Portal, where it is also in Chinese and Malay.
-const warnNote = 'background:#fdecec;border-left:3px solid #dc2626;padding:.6rem 1rem;border-radius:6px;color:#b91c1c;';
 
 function CollectionConsent() {
   return (
     <div style={css(cardStyle)}>
       <p style={css('background:var(--green-pale);color:var(--green-dark);padding:1rem 1.5rem;border-radius:10px;font-weight:500;margin-bottom:1.5rem;')}>At collection the customer ticks each of the following 11 terms, one by one, and signs the Customer Consent. Please read them before arriving at the nursery.</p>
       {CONSENT_TERMS.map((t, i) => (
-        <div key={i} className="consent-term" style={css(t.warn ? warnNote + itemGap : itemGap)}>
-          <h3 style={css((i === 0 ? h3First : h3Next) + (t.warn ? 'color:#b91c1c;' : ''))}>{i + 1}. {t.title.en}</h3>
+        <div key={i} className="consent-term" style={css(itemGap)}>
+          <h3 style={css(i === 0 ? h3First : h3Next)}>{i + 1}. {t.title.en}</h3>
           <p style={css('margin:0;')}>{t.body.en}</p>
         </div>
       ))}

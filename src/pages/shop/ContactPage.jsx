@@ -1,8 +1,12 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { css } from './css.js';
+import { enhanceSelect } from '../../lib/brandSelect.js';
 
 // CONTACT US PAGE — markup 1:1 from public/index.html.
 export default function ContactPage() {
+  // The Topic dropdown is drawn in the site colours; the <select> underneath
+  // stays the value the form reads and validates.
+  useEffect(() => { enhanceSelect(document.getElementById('cf-subject')); }, []);
   return (
     <div className="page" id="page-contact">
 

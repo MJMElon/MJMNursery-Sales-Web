@@ -1972,7 +1972,7 @@ export function initShopMain() {
               '<div style="margin-top:.2rem;color:var(--text-dark);">Replace <strong>'+(parseInt(m.issue_qty,10)||0).toLocaleString('en-MY')+'</strong> seedlings</div>'+
               (m.decision_note?'<div class="p-case-approve-note" style="margin-top:.2rem;white-space:pre-wrap;color:var(--text-mid);">'+pMsgEsc(m.decision_note)+'</div>':'')+
               '<div style="margin-top:.2rem;color:var(--text-mid);">Replacement AL <strong class="p-case-ea">'+pMsgEsc(m.ex_al_number)+'</strong>'+(m.decided_by?' · '+pMsgEsc(m.decided_by):'')+(when?' · '+when:'')+'</div>'+
-              '<div style="margin-top:.2rem;">'+(m.collected_at?'Seedlings collected on '+fd(m.collected_at)+'. Case solved.':done?'Case solved.':'Waiting for collection. The case is solved once all are collected on a DO.')+'</div>'+
+              '<div style="margin-top:.2rem;">'+(m.collected_at?'Seedlings collected on '+fd(m.collected_at)+'.'+(m.solved_note?'':' Case solved.'):done?(m.solved_note?'':'Case solved.'):'Waiting for collection. The case is solved once all are collected on a DO.')+'</div>'+
               bookBtn+'</div>';
         }
         // The DOs the replacement was collected on: the DO number, and the

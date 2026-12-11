@@ -1972,7 +1972,7 @@ export function initShopMain() {
               '<div style="margin-top:.2rem;color:var(--text-dark);">Replace <strong>'+(parseInt(m.issue_qty,10)||0).toLocaleString('en-MY')+'</strong> seedlings</div>'+
               (m.decision_note?'<div class="p-case-approve-note" style="margin-top:.2rem;white-space:pre-wrap;color:var(--text-mid);">'+pMsgEsc(m.decision_note)+'</div>':'')+
               '<div style="margin-top:.2rem;color:var(--text-mid);">Replacement AL <strong class="p-case-ea">'+pMsgEsc(m.ex_al_number)+'</strong>'+(m.decided_by?' · '+pMsgEsc(m.decided_by):'')+(when?' · '+when:'')+'</div>'+
-              '<div style="margin-top:.2rem;">'+(m.collected_at?'Seedlings collected on '+fd(m.collected_at)+'. Case solved automatically.':done?'Case solved.':'Waiting for collection. The case is solved once all are collected on a DO.')+'</div>'+
+              '<div style="margin-top:.2rem;">'+(done?'Case solved.':'Waiting for collection. The case is solved once all are collected on a DO.')+'</div>'+
               bookBtn+'</div>';
         }
         // The DOs the replacement was collected on: the DO number, and the
@@ -1987,12 +1987,13 @@ export function initShopMain() {
             }
             var name=String((d.do_number||'DO')+'.pdf').replace(/['"<>\\]/g,'');
             var btn='display:inline-flex;align-items:center;gap:.3rem;padding:.3rem .65rem;border-radius:7px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;text-decoration:none;';
+            var ibtn='display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border-radius:7px;cursor:pointer;text-decoration:none;';
             var acts='';
             if(docUrl){
               var dU=String(docUrl).replace(/['"<>\\]/g,'');
               var dl=dU+(dU.indexOf('?')>-1?'&':'?')+'download='+encodeURIComponent(name);
-              acts='<button type="button" class="p-case-do-view" onclick="pViewFile(\''+dU+'\',\''+name+'\',\'application/pdf\')" style="'+btn+'background:#fff;border:1.5px solid var(--green-pale);color:var(--green-dark);">View</button>'+
-                   '<a class="p-case-do-dl" href="'+dl+'" download="'+name+'" style="'+btn+'background:var(--green-dark);border:1.5px solid var(--green-dark);color:#fff;">Download</a>';
+              acts='<button type="button" class="p-case-do-view" onclick="pViewFile(\''+dU+'\',\''+name+'\',\'application/pdf\')" title="View DO" aria-label="View DO '+pMsgEsc(d.do_number||'')+'" style="'+ibtn+'background:#fff;border:1.5px solid var(--green-pale);color:var(--green-dark);"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>'+
+                   '<a class="p-case-do-dl" href="'+dl+'" download="'+name+'" title="Download DO" aria-label="Download DO '+pMsgEsc(d.do_number||'')+'" style="'+ibtn+'background:var(--green-dark);border:1.5px solid var(--green-dark);color:#fff;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg></a>';
             } else {
               acts='<span style="font-size:11px;color:var(--text-light);">PDF not available yet</span>';
             }
@@ -2003,7 +2004,10 @@ export function initShopMain() {
           dec+=dosH;
         }
         // How it was solved: the note saved when the case was solved.
-        if(m.solved_note){
+        // A case the system solved by itself on collection says only Case
+        // solved (in the approval box); the system note is not shown.
+        var autoSolved=/Case solved automatically\.?\s*$/.test(String(m.solved_note||''));
+        if(m.solved_note && !autoSolved){
           dec+='<div class="p-case-solved-note" style="'+box+'background:#f0fdf4;color:#14532d;border-left:3px solid #16a34a;"><strong>How it was solved</strong><div style="margin-top:.25rem;white-space:pre-wrap;">'+pMsgEsc(m.solved_note)+'</div></div>';
         }
         var who='';
@@ -2022,7 +2026,7 @@ export function initShopMain() {
           '</div>'+
           '<div style="font-size:13px;line-height:1.55;color:var(--text-mid);white-space:pre-wrap;word-break:break-word;">'+pMsgEsc(m.message)+'</div>'+
           (Array.isArray(m.photo_paths)&&m.photo_paths.length?'<div class="p-case-photos" data-paths="'+encodeURIComponent(JSON.stringify(m.photo_paths))+'" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem;font-size:12px;color:var(--text-light);">Loading your photos…</div>':'')+
-          dec+who+
+          who+dec+
         '</div>';
       }).join('');
       pFillCasePhotos(host);

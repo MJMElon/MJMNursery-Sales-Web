@@ -1173,11 +1173,16 @@
      chips are plain text sharing the pale pill-rail background so
      the group reads as one unit. Scoped to .portal-tab-group so the
      legacy .portal-tab styling above stays intact. */
-  .portal-tab-group{display:inline-flex;gap:.2rem;padding:.3rem;background:var(--cream);border:1px solid var(--green-pale);border-radius:999px;margin-bottom:1rem;flex-wrap:wrap;}
-  .portal-tab-group .portal-tab{background:transparent;border:none;color:var(--text-mid);font-size:12.5px;font-weight:600;padding:.5rem 1.1rem;border-radius:999px;letter-spacing:.02em;}
-  .portal-tab-group .portal-tab:hover{border:none;color:var(--green-dark);}
-  .portal-tab-group .portal-tab.active{background:var(--green-dark);color:#fff;border:none;}
-  .portal-tab-group .portal-tab.active:hover{color:#fff;}
+  .portal-tab-group{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;margin-bottom:1rem;border-bottom:1px solid var(--green-pale);background:none;padding:0;border-radius:0;}
+  .portal-tab-group .portal-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3rem;min-width:0;background:none;border:none;border-radius:0;padding:.7rem .25rem .65rem;margin-bottom:-1px;color:#7f9688;font-size:12.5px;font-weight:500;letter-spacing:.01em;border-bottom:2.5px solid transparent;transition:color .2s ease,border-color .2s ease;}
+  .portal-tab-group .portal-tab .portal-tab-ic{width:21px;height:21px;flex-shrink:0;transition:transform .2s ease;}
+  .portal-tab-group .portal-tab .portal-tab-lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+  .portal-tab-group .portal-tab:hover{border:none;border-bottom:2.5px solid transparent;color:var(--green-dark);background:none;}
+  .portal-tab-group .portal-tab.active,.portal-tab-group .portal-tab.active:hover{background:none;color:var(--green-dark);font-weight:700;border:none;border-bottom:2.5px solid var(--green-dark);}
+  .portal-tab-group .portal-tab.active .portal-tab-ic{transform:translateY(-1px);}
+  .portal-tab-group .portal-tab:focus-visible{outline:2px solid var(--green-mid);outline-offset:-2px;}
+  .portal-tab-group .wa-nudge{top:2px;right:calc(50% - 52px);}
+  @media (max-width:480px){.portal-tab-group .portal-tab{font-size:11.5px;padding:.6rem .15rem .55rem;}}
   /* WhatsApp bubble floating over the My Profile tab (#ptab-wa-nudge):
      a small thought-bubble with the WhatsApp mark, drifting slowly, shown
      only while the login has no WhatsApp number. */

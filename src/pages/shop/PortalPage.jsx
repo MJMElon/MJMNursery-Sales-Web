@@ -24,13 +24,12 @@ export default function PortalPage() {
             </a>
 
             {/* Row 2 — top-level sections: My Order (default), My Case, My Profile.
-                Segmented-pill control: active chip gets a solid green
-                pill + white text; inactive chips are plain text sharing
-                the pale pill-rail background. */}
+                Three equal columns, icon over label, no borders or fills:
+                the active one is dark green and bold with an underline. */}
             <div className="portal-tab-group" role="tablist" aria-label="Portal sections">
-              <button className="portal-tab active" id="ptab-myorder" role="tab" aria-selected="true" onClick={(e) => window.pShowOrderView('myorder', e.currentTarget)}>My Order</button>
-              <button className="portal-tab" id="ptab-messages" role="tab" aria-selected="false" onClick={(e) => window.pShowOrderView('messages', e.currentTarget)}>My Case</button>
-              <button className="portal-tab" id="ptab-profile" role="tab" aria-selected="false" onClick={(e) => window.pShowOrderView('profile', e.currentTarget)} style={css('position:relative;')}>My Profile
+              <button className="portal-tab active" id="ptab-myorder" role="tab" aria-selected="true" onClick={(e) => window.pShowOrderView('myorder', e.currentTarget)}><svg className="portal-tab-ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" /><path d="M3 6h18" /><path d="M16 10a4 4 0 0 1-8 0" /></svg><span className="portal-tab-lbl">My Order</span></button>
+              <button className="portal-tab" id="ptab-messages" role="tab" aria-selected="false" onClick={(e) => window.pShowOrderView('messages', e.currentTarget)}><svg className="portal-tab-ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg><span className="portal-tab-lbl">My Case</span></button>
+              <button className="portal-tab" id="ptab-profile" role="tab" aria-selected="false" onClick={(e) => window.pShowOrderView('profile', e.currentTarget)} style={css('position:relative;')}><svg className="portal-tab-ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5" /><path d="M20 21a8 8 0 0 0-16 0" /></svg><span className="portal-tab-lbl">My Profile</span>
                 {/* Floating WhatsApp bubble: shown by pRenderWaNudge() only
                     while this login has no WhatsApp number, to say that
                     My Profile is where WhatsApp login is set up. */}

@@ -290,6 +290,7 @@ async function openMessage(id) {
   var m = MSG_ROWS.find(function (r) { return r.id === id; });
   if (!m) return;
   MSG_CURRENT = m;
+  MSG_REMARK_EDIT = false;
   document.getElementById('mmsg-title').textContent = m.ref + ' · ' + m.subject;
   document.getElementById('mmsg-status-slot').innerHTML = '';
   document.getElementById('mmsg-body').innerHTML = '<div class="loading">Loading…</div>';
@@ -312,6 +313,10 @@ function msgUnsaved() {
   var h = document.getElementById('mmsg-handler');
   var m = MSG_CURRENT;
   if (note && note.value.trim()) return true;
+  var rem = document.getElementById('mmsg-issue-remark');
+  if (rem && m && rem.value.trim() !== String(m.issue_remark || '').trim()) return true;
+  var why = document.getElementById('mmsg-issue-note');
+  if (why && why.value.trim()) return true;
   if (h && m && h.value !== '__keep' && (h.value || null) !== (m.assigned_user_id || null)) return true;
   return false;
 }
@@ -505,7 +510,7 @@ async function renderMessageDetail() {
         '</div>' +
         // ⑤ Notes
         '<div class="msg-card">' +
-          '<div class="msg-section-title"><span class="msg-num">5</span> Notes</div>' +
+          '<div class="msg-section-title"><span class="msg-num">5</span> Notes <span class="badge badge-gray" style="font-size:10px;">Internal only</span></div>' +
           msgNotesHtml(events) +
           (m.subject === 'Order Issue' ? '' :
             msgInformedHtml(events)) +
@@ -1043,47 +1048,121 @@ function msgDoTrackCardHtml(m) {
     '<div style="margin-top:.4rem;">' + msgDoTrackChips(m) + '</div></div>';
 }
 function msgIssueCardHtmlInner(m) {
-  // APPROVE OR REJECT COMES FIRST, and NELOS only after. A case can carry
-  // more than one NELOS case: the list is read by salesweb_message_nelos_cases
-  // (msgFillNelosList) and + opens another. The database refuses a NELOS
-  // case on an undecided issue too, so a hidden button is not the only gate.
+  // THREE STEPS, IN THE OFFICE ORDER: a Remark (internal, the customer
+  // never sees it), then NELOS may be opened, then the Decision. Approved
+  // asks how many seedlings, Rejected rejects the whole case and asks the
+  // Reason. The customer reads only the decision, the quantity approved and
+  // the reject reason (salesweb_my_messages). The database asks for the
+  // remark before NELOS and before a decision too
+  // (supabase/migrations/RUN_ME_order_issue_remark_first.sql).
   var decided = m.issue_decision === 'approved' || m.issue_decision === 'rejected';
-  var nelos = decided
-    ? '<div class="msg-issue-row msg-nelos-block"><span class="msg-issue-tick' + (m.nelos_solved_at ? ' done' : '') + '">' + (m.nelos_solved_at ? '✓' : 'N') + '</span>' +
+  var remark = String(m.issue_remark || '').trim();
+  var hasRemark = !!remark || decided;
+  var step = function (n, done, title, body) {
+    return '<div class="msg-issue-row"><span class="msg-issue-tick' + (done ? ' done' : '') + '">' + (done ? '✓' : n) + '</span>' +
+      '<div style="flex:1;min-width:0;"><strong>' + title + '</strong>' + body + '</div></div>';
+  };
+  var hint = function (t) { return '<div style="font-size:11px;color:var(--ink4);margin-top:.2rem;">' + t + '</div>'; };
+
+  // 1. Remark
+  var rem;
+  if (decided || (remark && !MSG_REMARK_EDIT)) {
+    rem = step(1, !!remark, 'Remark <span class="badge badge-gray" style="font-size:10px;">Internal</span>',
+      '<div id="mmsg-issue-remark-text" style="font-size:13px;white-space:pre-wrap;margin-top:.2rem;">' + (remark ? esc(remark) : '<span style="color:var(--ink4);">No remark was written.</span>') + '</div>' +
+      (remark ? hint((m.issue_remark_by ? esc(m.issue_remark_by) + ' · ' : '') + (m.issue_remark_at ? msgWhen(m.issue_remark_at) : '')) : '') +
+      (!decided ? '<button class="btn btn-outline btn-sm" style="margin-top:.3rem;" onclick="editIssueRemark()">Edit remark</button>' : ''));
+  } else {
+    rem = step(1, false, 'Remark <span class="badge badge-gray" style="font-size:10px;">Internal</span>',
+      '<textarea class="form-input" id="mmsg-issue-remark" rows="2" placeholder="e.g. 30 seedlings broken on arrival, photos checked" style="margin-top:.3rem;">' + esc(remark) + '</textarea>' +
+      '<div style="display:flex;gap:.4rem;margin-top:.3rem;">' +
+        (remark ? '<button class="btn btn-outline btn-sm" onclick="cancelIssueRemark()">Cancel</button>' : '') +
+        '<button class="btn btn-primary btn-sm" id="mmsg-remark-save" onclick="saveIssueRemark()">Save remark</button></div>' +
+      hint('Only staff see this. Save it, then open a NELOS case and decide.'));
+  }
+
+  // 2. NELOS
+  var nelos = hasRemark
+    ? '<div class="msg-issue-row msg-nelos-block"><span class="msg-issue-tick' + (m.nelos_solved_at ? ' done' : '') + '">' + (m.nelos_solved_at ? '✓' : '2') + '</span>' +
         '<div style="flex:1;"><div style="display:flex;align-items:center;gap:.5rem;"><strong>NELOS cases</strong>' +
         '<button class="btn btn-outline btn-sm" id="mmsg-nelos-btn" onclick="openNelosForIssue()" title="Open a NELOS case" style="padding:.1rem .55rem;font-weight:700;">+</button></div>' +
         '<div id="mmsg-nelos-list" style="margin-top:.3rem;font-size:12px;color:var(--ink3);">' +
           (m.nelos_case_id ? 'Loading…' : 'None opened yet. Press + to open one.') + '</div></div></div>'
-    : '';
+    : step(2, false, '<span style="color:var(--ink4);">NELOS cases</span>', hint('Save the remark first.'));
 
+  // 3. Decision
   var dec;
+  var seen = '<span class="badge badge-green" style="font-size:10px;">Customer sees</span>';
   if (m.issue_decision === 'approved') {
-    dec = '<div class="msg-issue-row"><span class="msg-issue-tick done">✓</span><div><strong>Approved</strong> · replace ' + (m.issue_qty || 0) + ' seedlings' +
+    dec = step(3, true, 'Approved ' + seen,
+      '<div style="font-size:13px;margin-top:.2rem;">Replace <strong>' + Number(m.issue_qty || 0).toLocaleString('en-MY') + '</strong> seedlings</div>' +
       '<div style="font-size:12px;color:var(--ink3);">Replacement AL <strong>' + esc(m.ex_al_number || '') + '</strong>' +
       (m.issue_decided_by ? ' · ' + esc(m.issue_decided_by) : '') + (m.issue_decided_at ? ' · ' + msgWhen(m.issue_decided_at) : '') + '</div>' +
       '<div style="font-size:12px;margin-top:.2rem;' + (m.collected_at ? 'color:var(--green);' : 'color:var(--amber);') + '">' +
-      (m.collected_at ? 'Seedlings collected on ' + fmtDate(m.collected_at) + '. Case solved automatically.' : 'Waiting for the customer to collect. The case solves itself once all are on a DO.') +
-      '</div></div></div>';
+      (m.collected_at ? 'Seedlings collected on ' + fmtDate(m.collected_at) + '. Case solved automatically.' : 'Waiting for the customer to collect. The case solves itself once all are on a DO.') + '</div>');
+  } else if (m.issue_decision === 'rejected') {
+    var why = msgRejectReason();
+    dec = '<div class="msg-issue-row"><span class="msg-issue-tick rej">✕</span><div style="flex:1;"><strong>Rejected</strong> ' + seen +
+      '<div style="font-size:13px;margin-top:.2rem;">Reason: ' + (why ? esc(why) : '—') + '</div>' +
+      hint((m.issue_decided_by ? esc(m.issue_decided_by) + ' · ' : '') + (m.issue_decided_at ? msgWhen(m.issue_decided_at) : '')) + '</div></div>';
+  } else if (!hasRemark) {
+    dec = step(3, false, '<span style="color:var(--ink4);">Decision</span>', hint('Save the remark first.'));
   } else {
-    dec = (m.issue_decision === 'rejected'
-        ? '<div class="msg-issue-row"><span class="msg-issue-tick rej">✕</span><div><strong>Rejected</strong>' +
-          '<div style="font-size:12px;color:var(--ink3);">' + (m.issue_decided_by ? esc(m.issue_decided_by) + ' · ' : '') + (m.issue_decided_at ? msgWhen(m.issue_decided_at) : '') + '. The reason is in Notes. You can still approve it below.</div></div></div>'
-        : '') +
-      '<div class="msg-issue-decide">' +
-        '<label class="msg-field-label">Decision</label>' +
-        '<div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;">' +
-          '<input class="form-input" id="mmsg-issue-qty" type="number" min="1" step="1" placeholder="Seedlings to replace" style="max-width:190px;">' +
-          '<button class="btn btn-primary btn-sm" id="mmsg-approve" onclick="decideOrderIssue(\'approved\')">Approve</button>' +
-          (m.issue_decision === 'rejected' ? '' : '<button class="btn btn-outline btn-sm" style="color:var(--red);border-color:var(--red);" id="mmsg-reject" onclick="decideOrderIssue(\'rejected\')">Reject</button>') +
+    dec = step(3, false, 'Decision',
+      '<div class="msg-issue-decide" style="margin-top:.3rem;">' +
+        '<div style="display:flex;gap:1rem;flex-wrap:wrap;">' +
+          '<label style="display:flex;gap:.35rem;align-items:center;cursor:pointer;"><input type="radio" name="mmsg-dec" value="approved" onchange="msgDecisionPicked()"> Approved</label>' +
+          '<label style="display:flex;gap:.35rem;align-items:center;cursor:pointer;"><input type="radio" name="mmsg-dec" value="rejected" onchange="msgDecisionPicked()"> Rejected</label>' +
         '</div>' +
-        '<textarea class="form-input" id="mmsg-issue-note" rows="2" placeholder="Remark (required to reject), e.g. 30 seedlings broken on arrival, photos checked" style="margin-top:.4rem;"></textarea>' +
-        '<div style="font-size:11px;color:var(--ink4);margin-top:.3rem;">Approve creates a replacement AL numbered EX- with this case number, for the quantity keyed. It is collected like any AL, and this case solves itself once it is.</div>' +
-      '</div>';
+        '<div id="mmsg-dec-approved" style="display:none;margin-top:.4rem;">' +
+          '<label class="msg-field-label">Seedlings approved</label>' +
+          '<input class="form-input" id="mmsg-issue-qty" type="number" min="1" step="1" placeholder="Seedlings to replace" style="max-width:190px;">' +
+          hint('The customer sees this number. A replacement AL (EA-) is created for it.') + '</div>' +
+        '<div id="mmsg-dec-rejected" style="display:none;margin-top:.4rem;">' +
+          '<label class="msg-field-label">Reason</label>' +
+          '<textarea class="form-input" id="mmsg-issue-note" rows="2" placeholder="Why the whole case is rejected"></textarea>' +
+          hint('The customer sees this reason. The whole case is rejected.') + '</div>' +
+        '<button class="btn btn-primary btn-sm" id="mmsg-decide" style="margin-top:.5rem;display:none;" onclick="decideOrderIssue()">Submit decision</button>' +
+      '</div>');
   }
   return '<div class="msg-card">' +
     '<div class="msg-section-title"><span class="msg-num">!</span> Order Issue — Solving</div>' +
-    dec + nelos +
+    rem + nelos + dec +
   '</div>';
+}
+
+var MSG_REMARK_EDIT = false;
+// The reject reason is the newest note the decision wrote, the same text
+// salesweb_my_messages hands the customer.
+function msgRejectReason() {
+  var pre = 'Order issue REJECTED. ';
+  var e = (MSG_EVENTS || []).filter(function (x) { return x.kind === 'note' && String(x.body || '').indexOf(pre) === 0; }).slice(-1)[0];
+  return e ? String(e.body).slice(pre.length) : '';
+}
+function editIssueRemark() { MSG_REMARK_EDIT = true; renderMessageDetail(); }
+function cancelIssueRemark() { MSG_REMARK_EDIT = false; renderMessageDetail(); }
+async function saveIssueRemark() {
+  var m = MSG_CURRENT; if (!m) return;
+  var el = document.getElementById('mmsg-issue-remark');
+  var text = el ? el.value.trim() : '';
+  if (!text) { toast('Write the remark', 'error'); if (el) el.focus(); return; }
+  var btn = document.getElementById('mmsg-remark-save'); if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  var r = await sb.rpc('salesweb_save_issue_remark', { p_id: m.id, p_remark: text });
+  if (r.error) {
+    toast(/salesweb_save_issue_remark|schema cache|does not exist/i.test(r.error.message || '')
+      ? 'Not saved: run RUN_ME_order_issue_remark_first.sql in Supabase first' : 'Error: ' + r.error.message, 'error');
+    if (btn) { btn.disabled = false; btn.textContent = 'Save remark'; }
+    return;
+  }
+  MSG_REMARK_EDIT = false;
+  toast('Remark saved');
+  await reloadCurrentMessage();
+}
+function msgDecisionPicked() {
+  var v = (document.querySelector('input[name="mmsg-dec"]:checked') || {}).value;
+  document.getElementById('mmsg-dec-approved').style.display = v === 'approved' ? '' : 'none';
+  document.getElementById('mmsg-dec-rejected').style.display = v === 'rejected' ? '' : 'none';
+  document.getElementById('mmsg-decide').style.display = v ? '' : 'none';
+  var f = document.getElementById(v === 'approved' ? 'mmsg-issue-qty' : 'mmsg-issue-note'); if (f) f.focus();
 }
 
 // Every NELOS case opened from this message, oldest first, each with
@@ -1111,6 +1190,8 @@ async function msgFillNelosList(m) {
 
 async function decideOrderIssue(decision) {
   var m = MSG_CURRENT; if (!m) return;
+  decision = decision || (document.querySelector('input[name="mmsg-dec"]:checked') || {}).value;
+  if (!decision) { toast('Choose Approved or Rejected', 'error'); return; }
   var qtyEl = document.getElementById('mmsg-issue-qty');
   var noteEl = document.getElementById('mmsg-issue-note');
   var qty = qtyEl ? parseInt(qtyEl.value, 10) : NaN;
@@ -1119,12 +1200,12 @@ async function decideOrderIssue(decision) {
     if (!(qty > 0)) { toast('Key how many seedlings to replace', 'error'); if (qtyEl) qtyEl.focus(); return; }
     if (!confirm('Approve ' + m.ref + '?\n\nA replacement AL for ' + qty + ' seedlings will be created for this customer. It cannot be undone from here.')) return;
   } else {
-    if (!note) { toast('Write why it is rejected in the remark', 'error'); if (noteEl) noteEl.focus(); return; }
-    if (!confirm('Reject ' + m.ref + '?')) return;
+    if (!note) { toast('Write the reason it is rejected', 'error'); if (noteEl) noteEl.focus(); return; }
+    if (!confirm('Reject the whole of ' + m.ref + '?\n\nThe customer will see the reason.')) return;
   }
-  var btn = document.getElementById(decision === 'approved' ? 'mmsg-approve' : 'mmsg-reject');
+  var btn = document.getElementById('mmsg-decide');
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
-  var r = await sb.rpc('salesweb_decide_order_issue', { p_id: m.id, p_decision: decision, p_qty: decision === 'approved' ? qty : null, p_note: note || null });
+  var r = await sb.rpc('salesweb_decide_order_issue', { p_id: m.id, p_decision: decision, p_qty: decision === 'approved' ? qty : null, p_note: decision === 'rejected' ? note : null });
   if (r.error) { toast('Error: ' + r.error.message, 'error'); await reloadCurrentMessage(); return; }
   toast(decision === 'approved' ? 'Approved. Replacement AL ' + r.data + ' created' : 'Rejected');
   await reloadCurrentMessage();

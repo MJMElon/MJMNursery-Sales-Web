@@ -1962,12 +1962,18 @@ export function initShopMain() {
         if(m.issue_decision==='rejected'){
           dec='<div class="p-case-rejected" style="'+box+'background:#fef2f2;color:#991b1b;"><strong>Rejected</strong>'+(m.reject_reason?' · Reason: '+pMsgEsc(m.reject_reason):'')+'</div>';
         } else if(m.issue_decision==='approved' && m.ex_al_number){
-          var booked=m.booking_date?'<div style="margin-top:.35rem;">Collection booked: <strong>'+fd(m.booking_date+'T00:00:00')+(m.booking_start?', '+hourOf(m.booking_start):'')+'</strong></div>':'';
-          var solved=(m.collected_at||m.status==='Resolved')?'<div style="margin-top:.35rem;">Collected'+(m.collected_at?' on <strong>'+fd(m.collected_at)+'</strong>':'')+'. Case solved.</div>':'';
-          var bookBtn=(!m.collected_at&&m.status!=='Resolved')?'<a class="p-case-book" href="https://collect.mjmnursery.com/?search='+encodeURIComponent(m.ex_al_number)+'" target="_blank" rel="noopener" style="display:inline-block;margin-top:.5rem;padding:.4rem .8rem;border-radius:8px;background:var(--green-dark);color:#fff;font-weight:600;text-decoration:none;">'+(m.booking_date?'Change collection booking':'Book collection')+'</a>':'';
-          dec='<div class="p-case-approved" style="'+box+'background:#ecfdf5;color:#065f46;">Approved'+(m.issue_qty?' · '+Number(m.issue_qty).toLocaleString('en-MY')+' seedlings':'')+
-              (m.decision_note?'<div class="p-case-approve-note" style="margin-top:.35rem;white-space:pre-wrap;">'+pMsgEsc(m.decision_note)+'</div>':'')+
-              '<div style="margin-top:.35rem;">Your collection number: <strong class="p-case-ea" style="font-size:14px;letter-spacing:.03em;">'+pMsgEsc(m.ex_al_number)+'</strong></div>'+booked+solved+bookBtn+'</div>';
+          // The approval as the staff card shows it: what was approved, the
+          // replacement AL with who approved it and when, and where it stands.
+          var when=m.decided_at?new Date(m.decided_at).toLocaleString('en-MY',{day:'2-digit',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'';
+          var done=!!(m.collected_at||m.status==='Resolved');
+          var bookBtn=!done?'<a class="p-case-book" href="https://collect.mjmnursery.com/?search='+encodeURIComponent(m.ex_al_number)+'" target="_blank" rel="noopener" style="display:inline-block;margin-top:.5rem;padding:.4rem .8rem;border-radius:8px;background:var(--green-dark);color:#fff;font-weight:600;text-decoration:none;">'+(m.booking_date?'Change collection booking':'Book collection')+'</a>':'';
+          dec='<div class="p-case-approved" style="'+box+'background:#ecfdf5;color:#065f46;">'+
+              '<div style="font-weight:700;font-size:13px;">✓ Approved</div>'+
+              '<div style="margin-top:.2rem;color:var(--text-dark);">Replace <strong>'+(parseInt(m.issue_qty,10)||0).toLocaleString('en-MY')+'</strong> seedlings</div>'+
+              (m.decision_note?'<div class="p-case-approve-note" style="margin-top:.2rem;white-space:pre-wrap;color:var(--text-mid);">'+pMsgEsc(m.decision_note)+'</div>':'')+
+              '<div style="margin-top:.2rem;color:var(--text-mid);">Replacement AL <strong class="p-case-ea">'+pMsgEsc(m.ex_al_number)+'</strong>'+(m.decided_by?' · '+pMsgEsc(m.decided_by):'')+(when?' · '+when:'')+'</div>'+
+              '<div style="margin-top:.2rem;">'+(m.collected_at?'Seedlings collected on '+fd(m.collected_at)+'. Case solved automatically.':done?'Case solved.':'Waiting for collection. The case is solved once all are collected on a DO.')+'</div>'+
+              bookBtn+'</div>';
         }
         // The DOs the replacement was collected on: the DO number, and the
         // signed DO to view or download. Nothing else.
@@ -1996,9 +2002,9 @@ export function initShopMain() {
           });
           dec+=dosH;
         }
-        // How it was solved: the note each linked NELOS case was solved with.
+        // How it was solved: the note saved when the case was solved.
         if(m.solved_note){
-          dec+='<div class="p-case-solved-note" style="'+box+'background:#f0fdf4;color:#14532d;"><strong>Solution</strong><div style="margin-top:.25rem;white-space:pre-wrap;">'+pMsgEsc(m.solved_note)+'</div></div>';
+          dec+='<div class="p-case-solved-note" style="'+box+'background:#f0fdf4;color:#14532d;border-left:3px solid #16a34a;"><strong>How it was solved</strong><div style="margin-top:.25rem;white-space:pre-wrap;">'+pMsgEsc(m.solved_note)+'</div></div>';
         }
         var who='';
         if(m.assigned_name){

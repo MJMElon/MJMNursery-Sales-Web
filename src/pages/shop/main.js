@@ -1969,40 +1969,30 @@ export function initShopMain() {
               (m.decision_note?'<div class="p-case-approve-note" style="margin-top:.35rem;white-space:pre-wrap;">'+pMsgEsc(m.decision_note)+'</div>':'')+
               '<div style="margin-top:.35rem;">Your collection number: <strong class="p-case-ea" style="font-size:14px;letter-spacing:.03em;">'+pMsgEsc(m.ex_al_number)+'</strong></div>'+booked+solved+bookBtn+'</div>';
         }
-        // The DOs the replacement was collected on, drawn the way an order
-        // shows its DOs: date, quantity, status, seals, the signed DO and the
-        // loading photo.
+        // The DOs the replacement was collected on: the DO number, and the
+        // signed DO to view or download. Nothing else.
         if(Array.isArray(m.ex_dos)&&m.ex_dos.length){
           var dosH='<div style="margin-top:.7rem;font-size:10px;font-weight:700;color:var(--text-light);text-transform:uppercase;letter-spacing:.06em;">Delivery Orders</div>';
           m.ex_dos.forEach(function(d){
-            var doDate=d.delivery_date?new Date(d.delivery_date).toLocaleDateString('en-MY',{day:'2-digit',month:'short',year:'numeric'}):'—';
-            var col=d.status==='Delivered'?'#15803d':'var(--gold)';
-            var linkStyle='background:none;border:none;padding:0;font-size:11px;color:var(--green-mid);cursor:pointer;font-family:inherit;margin-right:.8rem;';
-            var links='';
             var docUrl=d.signed_url||'';
             if(!docUrl&&d.pdf_path&&_sb){
               try{ docUrl=_sb.storage.from('order-attachments').getPublicUrl(d.pdf_path).data.publicUrl||''; }catch(e){ docUrl=''; }
               if(docUrl) docUrl+=(docUrl.indexOf('?')>-1?'&':'?')+'v='+encodeURIComponent(String(d.created_at||'').replace(/[^0-9]/g,''));
             }
+            var name=String((d.do_number||'DO')+'.pdf').replace(/['"<>\\]/g,'');
+            var btn='display:inline-flex;align-items:center;gap:.3rem;padding:.3rem .65rem;border-radius:7px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;text-decoration:none;';
+            var acts='';
             if(docUrl){
-              var dU=String(docUrl).replace(/['"<>\\]/g,''), dN=String((d.do_number||'DO')+'.pdf').replace(/['"<>\\]/g,'');
-              links+='<button type="button" class="p-case-do-pdf" onclick="pViewFile(\''+dU+'\',\''+dN+'\',\'application/pdf\')" style="'+linkStyle+'">📄 View signed DO (PDF)</button>';
+              var dU=String(docUrl).replace(/['"<>\\]/g,'');
+              var dl=dU+(dU.indexOf('?')>-1?'&':'?')+'download='+encodeURIComponent(name);
+              acts='<button type="button" class="p-case-do-view" onclick="pViewFile(\''+dU+'\',\''+name+'\',\'application/pdf\')" style="'+btn+'background:#fff;border:1.5px solid var(--green-pale);color:var(--green-dark);">View</button>'+
+                   '<a class="p-case-do-dl" href="'+dl+'" download="'+name+'" style="'+btn+'background:var(--green-dark);border:1.5px solid var(--green-dark);color:#fff;">Download</a>';
+            } else {
+              acts='<span style="font-size:11px;color:var(--text-light);">PDF not available yet</span>';
             }
-            var photo='';
-            if(d.image_url&&!String(d.image_url).startsWith('data:')){
-              var phU=String(d.image_url).replace(/['"<>\\]/g,''), phN=String((d.do_number||'DO')+' loading photo.jpg').replace(/['"<>\\]/g,'');
-              photo='<button type="button" class="p-do-photo" onclick="pViewFile(\''+phU+'\',\''+phN+'\',\'image/jpeg\')" aria-label="Open the loading photo of DO '+pMsgEsc(d.do_number||'')+'">'+
-                '<img src="'+phU+'" alt="Loading photo, DO '+pMsgEsc(d.do_number||'')+'" loading="lazy" onerror="this.closest(\'.p-do-photo\').style.display=\'none\'">'+
-                '<span>Loading photo</span></button>';
-            }
-            dosH+='<div class="p-case-do" style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:.5rem .7rem;margin-top:.4rem;font-size:12px;color:var(--text-mid);">'+
-              '<div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;">'+
-                '<div><span style="font-weight:700;color:#15803d;">'+(/^DO/i.test(String(d.do_number||''))?'':'DO ')+pMsgEsc(d.do_number||'—')+'</span><span style="color:var(--text-light);margin-left:.5rem;font-size:11px;">'+doDate+'</span></div>'+
-                '<div><span style="margin-right:.4rem;">Qty: <strong>'+(parseInt(d.total_qty,10)||0).toLocaleString('en-MY')+'</strong></span><span style="font-weight:700;font-size:11px;color:'+col+';">'+pMsgEsc(d.status||'')+'</span></div>'+
-              '</div>'+
-              _doSealsLine(d,'margin-top:.2rem;')+
-              (links?'<div style="margin-top:.3rem;">'+links+'</div>':'')+photo+
-            '</div>';
+            dosH+='<div class="p-case-do" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;background:#fff;border:1px solid #bbf7d0;border-radius:8px;padding:.45rem .7rem;margin-top:.4rem;">'+
+              '<span style="font-weight:700;color:#15803d;font-size:12.5px;">'+pMsgEsc(d.do_number||'—')+'</span>'+
+              '<span style="display:inline-flex;gap:.4rem;">'+acts+'</span></div>';
           });
           dec+=dosH;
         }

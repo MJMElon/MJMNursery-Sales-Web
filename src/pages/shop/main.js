@@ -1972,7 +1972,7 @@ export function initShopMain() {
               '<div style="margin-top:.2rem;color:var(--text-dark);">Replace <strong>'+(parseInt(m.issue_qty,10)||0).toLocaleString('en-MY')+'</strong> seedlings</div>'+
               (m.decision_note?'<div class="p-case-approve-note" style="margin-top:.2rem;white-space:pre-wrap;color:var(--text-mid);">'+pMsgEsc(m.decision_note)+'</div>':'')+
               '<div style="margin-top:.2rem;color:var(--text-mid);">Replacement AL <strong class="p-case-ea">'+pMsgEsc(m.ex_al_number)+'</strong>'+(m.decided_by?' · '+pMsgEsc(m.decided_by):'')+(when?' · '+when:'')+'</div>'+
-              '<div style="margin-top:.2rem;">'+(done?'Case solved.':'Waiting for collection. The case is solved once all are collected on a DO.')+'</div>'+
+              '<div style="margin-top:.2rem;">'+(m.collected_at?'Seedlings collected on '+fd(m.collected_at)+'. Case solved.':done?'Case solved.':'Waiting for collection. The case is solved once all are collected on a DO.')+'</div>'+
               bookBtn+'</div>';
         }
         // The DOs the replacement was collected on: the DO number, and the
@@ -2004,11 +2004,10 @@ export function initShopMain() {
           dec+=dosH;
         }
         // How it was solved: the note saved when the case was solved.
-        // A case the system solved by itself on collection says only Case
-        // solved (in the approval box); the system note is not shown.
-        var autoSolved=/Case solved automatically\.?\s*$/.test(String(m.solved_note||''));
-        if(m.solved_note && !autoSolved){
-          dec+='<div class="p-case-solved-note" style="'+box+'background:#f0fdf4;color:#14532d;border-left:3px solid #16a34a;"><strong>How it was solved</strong><div style="margin-top:.25rem;white-space:pre-wrap;">'+pMsgEsc(m.solved_note)+'</div></div>';
+        // As the staff card shows it, less the word automatically on a case
+        // the system solved on collection.
+        if(m.solved_note){
+          dec+='<div class="p-case-solved-note" style="'+box+'background:#f0fdf4;color:#14532d;border-left:3px solid #16a34a;"><strong>How it was solved</strong><div style="margin-top:.25rem;white-space:pre-wrap;">'+pMsgEsc(String(m.solved_note).replace(/ automatically/gi,''))+'</div></div>';
         }
         var who='';
         if(m.assigned_name){

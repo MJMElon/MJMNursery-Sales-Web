@@ -1144,6 +1144,8 @@ function msgIssueCardHtmlInner(m) {
         '<button class="btn btn-primary btn-sm" id="mmsg-decide" style="margin-top:.5rem;display:none;" onclick="decideOrderIssue()">Submit decision</button>' +
       '</div>');
   }
+  var waC = decided ? waNumber(m.phone) : '';
+  if (waC) dec += '<div style="margin:.3rem 0 0 2rem;"><a class="btn btn-outline btn-sm" href="https://wa.me/' + waC + '?text=' + encodeURIComponent(msgIssueWaText(m)) + '" target="_blank" rel="noopener">WhatsApp the decision</a></div>';
   return '<div class="msg-card">' +
     '<div class="msg-section-title"><span class="msg-num">!</span> Order Issue — Solving</div>' +
     rem + nelos + dec +
@@ -1299,6 +1301,40 @@ async function removeNelosCaseNo(no) {
   await reloadCurrentMessage();
 }
 
+// What the customer is told about the decision. Same wording as
+// issueOutcome() in supabase/functions/whatsapp/index.ts, change both.
+function msgIssueOutcome(m) {
+  var qty = Number(m.issue_qty || 0).toLocaleString('en-MY');
+  if (m.ex_al_number) return qty + ' seedlings will be replaced. Book your collection with Order No. ' + m.ex_al_number + ' at collect.mjmnursery.com';
+  if (m.issue_qty && m.order_number) return qty + ' seedlings approved. Book your collection with Order No. ' + m.order_number + ' at collect.mjmnursery.com';
+  if (m.issue_qty) return qty + ' seedlings approved. Our team will contact you to arrange this';
+  return 'No further action is needed';
+}
+function msgIssueWaText(m) {
+  if (m.issue_decision === 'rejected') {
+    var why = msgRejectReason();
+    return 'Hi ' + (m.name || '') + ', your case ' + m.ref + ' with MJM Nursery has been reviewed and was not approved.' + (why ? ' Reason: ' + why + '.' : '') + ' Please contact us if you have any questions.';
+  }
+  return 'Hi ' + (m.name || '') + ', your case ' + m.ref + ' with MJM Nursery has been approved. ' + msgIssueOutcome(m) + '.' +
+    (m.issue_note ? ' Details: ' + String(m.issue_note).trim().replace(/[.!?]*$/, '.') : '') + ' Thank you for choosing MJM Nursery.';
+}
+// The decision goes to the customer on WhatsApp by itself, through the
+// whatsapp edge function. It writes its own line in the case history, so
+// only a real failure needs a toast.
+async function msgWhatsappDecision(id) {
+  try {
+    var r = await sb.functions.invoke('whatsapp', { body: { action: 'send_issue_decision', id: id } });
+    if (r.error) {
+      var ctx = r.error.context, msg = r.error.message || 'failed';
+      if (ctx && typeof ctx.json === 'function') { try { var j = await ctx.json(); if (j && j.error) msg = j.error; } catch (e) {} }
+      toast('Decision saved. WhatsApp not sent: ' + msg, 'error'); return;
+    }
+    var d = r.data || {};
+    if (d.ok) toast('Customer told on WhatsApp');
+    else if (!d.not_configured && !d.disabled) toast('Decision saved. WhatsApp not sent: ' + (d.error || 'failed'), 'error');
+  } catch (e) { toast('Decision saved. WhatsApp not sent: ' + (e.message || e), 'error'); }
+}
+
 async function decideOrderIssue(decision) {
   var m = MSG_CURRENT; if (!m) return;
   decision = decision || (document.querySelector('input[name="mmsg-dec"]:checked') || {}).value;
@@ -1331,6 +1367,7 @@ async function decideOrderIssue(decision) {
     }
     MSG_GDA = null;
     toast('Approved. ' + r1.data + ' opened');
+  await msgWhatsappDecision(m.id);
     await reloadCurrentMessage();
     return;
   }
@@ -1343,6 +1380,7 @@ async function decideOrderIssue(decision) {
       await reloadCurrentMessage(); return;
     }
     toast('Approved. No action required');
+  await msgWhatsappDecision(m.id);
     await reloadCurrentMessage();
     return;
   }
@@ -1358,6 +1396,7 @@ async function decideOrderIssue(decision) {
   var r = await sb.rpc('salesweb_decide_order_issue', { p_id: m.id, p_decision: decision, p_qty: decision === 'approved' ? qty : null, p_note: decision === 'rejected' ? note : (apNote || null) });
   if (r.error) { toast('Error: ' + r.error.message, 'error'); await reloadCurrentMessage(); return; }
   toast(decision === 'approved' ? 'Approved. Replacement AL ' + r.data + ' created' : 'Rejected');
+  await msgWhatsappDecision(m.id);
   await reloadCurrentMessage();
 }
 

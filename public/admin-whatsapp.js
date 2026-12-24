@@ -29,6 +29,16 @@ var WA_EVENTS = [
     fields: ['customer_name', 'case_ref', 'staff_name', 'staff_phone'],
     samples: { customer_name: 'Tan Ah Kow', case_ref: 'MSG-00042', staff_name: 'Mei Ling', staff_phone: '+60123456789' },
     suggest: 'Hi {{customer_name}}, thank you for contacting MJM Nursery. Your case {{case_ref}} has been assigned to {{staff_name}}, who will WhatsApp you from {{staff_phone}} shortly.' },
+  { key: 'issue_approved', label: 'Order issue approved',
+    desc: 'Sent to the customer when an Order Issue is approved on the Messages tab: what was approved, the order number to book the collection on, and the details for the customer.',
+    fields: ['customer_name', 'case_ref', 'outcome', 'details'],
+    samples: { customer_name: 'Tan Ah Kow', case_ref: 'MSG-00042', outcome: '3 seedlings approved. Book your collection with Order No. ZQXDV3 at collect.mjmnursery.com', details: 'We will send them with your next collection' },
+    suggest: 'Hi {{customer_name}}, your case {{case_ref}} with MJM Nursery has been approved. {{outcome}}. Details: {{details}}. Thank you for choosing MJM Nursery.' },
+  { key: 'issue_rejected', label: 'Order issue rejected',
+    desc: 'Sent to the customer when an Order Issue is rejected on the Messages tab, with the reason.',
+    fields: ['customer_name', 'case_ref', 'reason'],
+    samples: { customer_name: 'Tan Ah Kow', case_ref: 'MSG-00042', reason: 'The seedlings were counted complete at loading' },
+    suggest: 'Hi {{customer_name}}, your case {{case_ref}} with MJM Nursery has been reviewed and was not approved. Reason: {{reason}}. Please contact us if you have any questions.' },
   { key: 'collection_reminder', label: 'Collection reminder', soon: true,
     desc: 'Sent to the customer the day before their booked collection.' },
   { key: 'delivery_order', label: 'New Delivery Order', soon: true,
@@ -39,6 +49,7 @@ var WA_EVENTS = [
 
 var WA_FIELD_LABELS = {
   customer_name: 'Customer name', case_ref: 'Case ref', staff_name: 'Staff name', staff_phone: 'Staff phone',
+  outcome: 'What was approved', details: 'Details to customer', reason: 'Reject reason',
 };
 
 var WA_LANGS = [{ code: 'en', label: 'English' }, { code: 'ms', label: 'Malay' }, { code: 'zh_CN', label: 'Chinese (Simplified)' }];

@@ -1964,8 +1964,17 @@ export function initShopMain() {
         if(m.issue_decision==='rejected'){
           dec='<div class="p-case-rejected" style="'+box+'background:#fef2f2;color:#991b1b;"><strong>Rejected</strong>'+(m.reject_reason?' · Reason: '+pMsgEsc(m.reject_reason):'')+'</div>';
         } else if(m.issue_decision==='approved' && !m.ex_al_number){
-          dec='<div class="p-case-approved" style="'+box+'background:#ecfdf5;color:#065f46;">Approved'+(m.issue_qty?' · '+Number(m.issue_qty).toLocaleString('en-MY')+' seedlings':'')+
-              (m.status==='Resolved'?'<div style="margin-top:.35rem;">Case solved.</div>':(m.issue_qty?'<div style="margin-top:.35rem;">Our team will contact you to arrange this.</div>':'<div style="margin-top:.35rem;">No further action is needed.</div>'))+'</div>';
+          // A GDA (it always carries seedlings) is collected on the case order
+          // number: the booking page counts an open GDA into what that order
+          // may still book. No action required carries no seedlings.
+          var gOrder=String(m.order_number||'').trim();
+          var gBook=m.issue_qty&&gOrder&&m.status!=='Resolved';
+          dec='<div class="p-case-approved" style="'+box+'background:#ecfdf5;color:#065f46;">'+
+              '<div style="font-weight:700;font-size:13px;">✓ Approved'+(m.issue_qty?' · '+Number(m.issue_qty).toLocaleString('en-MY')+' seedlings':'')+'</div>'+
+              (m.status==='Resolved'?'<div style="margin-top:.35rem;">Case solved.</div>':
+               gBook?'<div style="margin-top:.25rem;color:var(--text-dark);">Book your collection with Order No. <strong class="p-case-gda-order">'+pMsgEsc(gOrder)+'</strong></div>'+
+                 '<a class="p-case-book" href="https://collect.mjmnursery.com/?search='+encodeURIComponent(gOrder)+'" target="_blank" rel="noopener" style="display:inline-block;margin-top:.5rem;padding:.4rem .8rem;border-radius:8px;background:var(--green-dark);color:#fff;font-weight:600;text-decoration:none;">Book collection</a>':
+               m.issue_qty?'<div style="margin-top:.35rem;">Our team will contact you to arrange this.</div>':'<div style="margin-top:.35rem;">No further action is needed.</div>')+'</div>';
         } else if(m.issue_decision==='approved' && m.ex_al_number){
           // The approval as the staff card shows it: what was approved, the
           // replacement AL with who approved it and when, and where it stands.

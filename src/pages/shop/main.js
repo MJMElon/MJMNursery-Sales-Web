@@ -1952,6 +1952,8 @@ export function initShopMain() {
         if(m.status==='Resolved') return {t:'Solved',c:'p-badge-green'};
         if(m.issue_decision==='rejected') return {t:'Rejected',c:'p-badge-grey'};
         if(m.status==='Closed') return {t:'Closed',c:'p-badge-grey'};
+        // Approved with no replacement AL: settled by the office, nothing to collect here.
+        if(m.issue_decision==='approved' && !m.ex_al_number) return {t:'Approved',c:'p-badge-teal'};
         if(m.issue_decision==='approved') return m.collected_at?{t:'Solved',c:'p-badge-green'}:{t:'Approved and pending collection',c:'p-badge-teal'};
         return {t:'Submitted',c:'p-badge-amber'};
       };
@@ -1961,6 +1963,9 @@ export function initShopMain() {
         var st=stateOf(m), dec='', box='margin-top:.7rem;padding:.6rem .8rem;border-radius:8px;font-size:12px;line-height:1.5;';
         if(m.issue_decision==='rejected'){
           dec='<div class="p-case-rejected" style="'+box+'background:#fef2f2;color:#991b1b;"><strong>Rejected</strong>'+(m.reject_reason?' · Reason: '+pMsgEsc(m.reject_reason):'')+'</div>';
+        } else if(m.issue_decision==='approved' && !m.ex_al_number){
+          dec='<div class="p-case-approved" style="'+box+'background:#ecfdf5;color:#065f46;">Approved'+(m.issue_qty?' · '+Number(m.issue_qty).toLocaleString('en-MY')+' seedlings':'')+
+              (m.status==='Resolved'?'<div style="margin-top:.35rem;">Case solved.</div>':'<div style="margin-top:.35rem;">Our team will contact you to arrange this.</div>')+'</div>';
         } else if(m.issue_decision==='approved' && m.ex_al_number){
           // The approval as the staff card shows it: what was approved, the
           // replacement AL with who approved it and when, and where it stands.

@@ -1030,6 +1030,7 @@ function msgPhotoPaths(m) {
 }
 
 function msgIssueChip(m) {
+  if (m.issue_decision === 'approved' && !m.ex_al_number) return ' <span class="badge badge-green" title="Approved without an AL">' + esc(m.issue_gda ? 'GDA ' + m.issue_gda : 'Approved · GDA') + '</span>';
   if (m.issue_decision === 'approved') return ' <span class="badge badge-green" title="Replacement AL">' + esc(m.ex_al_number || 'Approved') + (m.collected_at ? ' ✓' : '') + '</span>';
   if (m.issue_decision === 'rejected') return ' <span class="badge badge-gray">Rejected</span>';
   return '';
@@ -1094,7 +1095,16 @@ function msgIssueCardHtmlInner(m) {
   // 3. Decision
   var dec;
   var seen = '<span class="badge badge-green" style="font-size:10px;">Customer sees</span>';
-  if (m.issue_decision === 'approved') {
+  if (m.issue_decision === 'approved' && !m.ex_al_number) {
+    // Approved with no replacement AL: the office opens a GDA instead, so
+    // no DO will ever solve this case. It is closed with Solve Case.
+    dec = step(3, true, 'Approved — no AL ' + seen,
+      (m.issue_qty ? '<div style="font-size:13px;margin-top:.2rem;"><strong>' + Number(m.issue_qty).toLocaleString('en-MY') + '</strong> seedlings approved</div>' : '') +
+      (m.issue_note ? '<div style="font-size:12.5px;margin-top:.2rem;white-space:pre-wrap;">' + esc(m.issue_note) + '</div>' : '') +
+      '<div style="font-size:12px;color:var(--ink3);">GDA <strong>' + esc(m.issue_gda || 'not keyed') + '</strong>' +
+      (m.issue_decided_by ? ' · ' + esc(m.issue_decided_by) : '') + (m.issue_decided_at ? ' · ' + msgWhen(m.issue_decided_at) : '') + '</div>' +
+      (m.status === 'Resolved' ? '' : '<div style="font-size:12px;margin-top:.2rem;color:var(--amber);">No AL was created. Press Solve Case once the GDA is done.</div>'));
+  } else if (m.issue_decision === 'approved') {
     dec = step(3, true, 'Approved ' + seen,
       '<div style="font-size:13px;margin-top:.2rem;">Replace <strong>' + Number(m.issue_qty || 0).toLocaleString('en-MY') + '</strong> seedlings</div>' +
       (m.issue_note ? '<div style="font-size:12.5px;margin-top:.2rem;white-space:pre-wrap;">' + esc(m.issue_note) + '</div>' : '') +
@@ -1117,9 +1127,18 @@ function msgIssueCardHtmlInner(m) {
           '<label style="display:flex;gap:.35rem;align-items:center;cursor:pointer;"><input type="radio" name="mmsg-dec" value="rejected" onchange="msgDecisionPicked()"> Rejected</label>' +
         '</div>' +
         '<div id="mmsg-dec-approved" style="display:none;margin-top:.4rem;">' +
+          '<label class="msg-field-label">Settle it with</label>' +
+          '<div style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:.35rem;">' +
+            '<label style="display:flex;gap:.35rem;align-items:center;cursor:pointer;"><input type="radio" name="mmsg-ap-mode" value="al" checked onchange="msgApModePicked()"> A replacement AL (EA-)</label>' +
+            '<label style="display:flex;gap:.35rem;align-items:center;cursor:pointer;"><input type="radio" name="mmsg-ap-mode" value="gda" onchange="msgApModePicked()"> No AL, I will open a GDA</label>' +
+          '</div>' +
           '<label class="msg-field-label">Seedlings approved</label>' +
           '<input class="form-input" id="mmsg-issue-qty" type="number" min="1" step="1" placeholder="Seedlings to replace" style="max-width:190px;">' +
-          hint('The customer sees this number. A replacement AL (EA-) is created for it.') +
+          '<div id="mmsg-ap-hint-al">' + hint('The customer sees this number. A replacement AL (EA-) is created for it.') + '</div>' +
+          '<div id="mmsg-ap-gda" style="display:none;">' + hint('Optional here. The customer sees this number. No AL is created.') +
+            '<label class="msg-field-label" style="margin-top:.4rem;">GDA number (optional)</label>' +
+            '<input class="form-input" id="mmsg-issue-gda" type="text" maxlength="40" placeholder="e.g. GDA-0012" style="max-width:190px;">' +
+            hint('For our own record. Close the case with Solve Case once the GDA is done.') + '</div>' +
           '<label class="msg-field-label" style="margin-top:.4rem;">Details (optional)</label>' +
           '<textarea class="form-input" id="mmsg-issue-approve-note" rows="2" placeholder="What is approved, for the customer"></textarea>' +
           hint('The customer sees these details with the approval.') + '</div>' +
@@ -1177,6 +1196,12 @@ async function saveIssueRemark() {
   MSG_REMARK_EDIT = false;
   toast('Remark saved');
   await reloadCurrentMessage();
+}
+function msgApModePicked() {
+  var gda = ((document.querySelector('input[name="mmsg-ap-mode"]:checked') || {}).value === 'gda');
+  document.getElementById('mmsg-ap-gda').style.display = gda ? '' : 'none';
+  document.getElementById('mmsg-ap-hint-al').style.display = gda ? 'none' : '';
+  var q = document.getElementById('mmsg-issue-qty'); if (q) q.placeholder = gda ? 'Seedlings approved' : 'Seedlings to replace';
 }
 function msgDecisionPicked() {
   var v = (document.querySelector('input[name="mmsg-dec"]:checked') || {}).value;
@@ -1250,6 +1275,22 @@ async function decideOrderIssue(decision) {
   var note = noteEl ? noteEl.value.trim() : '';
   var apNoteEl = document.getElementById('mmsg-issue-approve-note');
   var apNote = apNoteEl ? apNoteEl.value.trim() : '';
+  var noAl = decision === 'approved' && ((document.querySelector('input[name="mmsg-ap-mode"]:checked') || {}).value === 'gda');
+  if (noAl) {
+    var gdaEl = document.getElementById('mmsg-issue-gda');
+    var gda = gdaEl ? gdaEl.value.trim() : '';
+    if (qtyEl && qtyEl.value.trim() && !(qty > 0)) { toast('Seedlings approved must be 1 or more, or left empty', 'error'); qtyEl.focus(); return; }
+    if (!confirm('Approve ' + m.ref + ' WITHOUT a replacement AL?\n\nNo AL is created' + (gda ? ' (GDA ' + gda + ')' : '') + '. Close the case with Solve Case once the GDA is done. It cannot be undone from here.')) return;
+    var b0 = document.getElementById('mmsg-decide'); if (b0) { b0.disabled = true; b0.textContent = 'Saving…'; }
+    var r0 = await sb.rpc('salesweb_approve_order_issue_no_al', { p_id: m.id, p_qty: qty > 0 ? qty : null, p_gda: gda || null, p_note: apNote || null });
+    if (r0.error) {
+      var msg0 = /could not find the function|schema cache/i.test(r0.error.message) ? 'Run RUN_ME_order_issue_approve_without_al.sql in Supabase first.' : r0.error.message;
+      toast('Error: ' + msg0, 'error'); await reloadCurrentMessage(); return;
+    }
+    toast('Approved without an AL' + (gda ? ' · GDA ' + gda.toUpperCase() : ''));
+    await reloadCurrentMessage();
+    return;
+  }
   if (decision === 'approved') {
     if (!(qty > 0)) { toast('Key how many seedlings to replace', 'error'); if (qtyEl) qtyEl.focus(); return; }
     if (!confirm('Approve ' + m.ref + '?\n\nA replacement AL for ' + qty + ' seedlings will be created for this customer. It cannot be undone from here.')) return;

@@ -1965,7 +1965,7 @@ export function initShopMain() {
           dec='<div class="p-case-rejected" style="'+box+'background:#fef2f2;color:#991b1b;"><strong>Rejected</strong>'+(m.reject_reason?' · Reason: '+pMsgEsc(m.reject_reason):'')+'</div>';
         } else if(m.issue_decision==='approved' && !m.ex_al_number){
           dec='<div class="p-case-approved" style="'+box+'background:#ecfdf5;color:#065f46;">Approved'+(m.issue_qty?' · '+Number(m.issue_qty).toLocaleString('en-MY')+' seedlings':'')+
-              (m.status==='Resolved'?'<div style="margin-top:.35rem;">Case solved.</div>':'<div style="margin-top:.35rem;">Our team will contact you to arrange this.</div>')+'</div>';
+              (m.status==='Resolved'?'<div style="margin-top:.35rem;">Case solved.</div>':(m.issue_qty?'<div style="margin-top:.35rem;">Our team will contact you to arrange this.</div>':'<div style="margin-top:.35rem;">No further action is needed.</div>'))+'</div>';
         } else if(m.issue_decision==='approved' && m.ex_al_number){
           // The approval as the staff card shows it: what was approved, the
           // replacement AL with who approved it and when, and where it stands.

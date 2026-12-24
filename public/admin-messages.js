@@ -1030,7 +1030,7 @@ function msgPhotoPaths(m) {
 }
 
 function msgIssueChip(m) {
-  if (m.issue_decision === 'approved' && !m.ex_al_number) return ' <span class="badge badge-green" title="Approved without an AL">' + esc(m.issue_gda ? 'GDA ' + m.issue_gda : 'Approved · GDA') + '</span>';
+  if (m.issue_decision === 'approved' && !m.ex_al_number) return ' <span class="badge badge-green" title="' + (m.issue_gda ? 'GDA opened' : 'No action required') + '">' + esc(m.issue_gda || 'Approved') + '</span>';
   if (m.issue_decision === 'approved') return ' <span class="badge badge-green" title="Replacement AL">' + esc(m.ex_al_number || 'Approved') + (m.collected_at ? ' ✓' : '') + '</span>';
   if (m.issue_decision === 'rejected') return ' <span class="badge badge-gray">Rejected</span>';
   return '';
@@ -1078,7 +1078,7 @@ function msgIssueCardHtmlInner(m) {
       '<div style="display:flex;gap:.4rem;margin-top:.3rem;">' +
         (remark ? '<button class="btn btn-outline btn-sm" onclick="cancelIssueRemark()">Cancel</button>' : '') +
         '<button class="btn btn-primary btn-sm" id="mmsg-remark-save" onclick="saveIssueRemark()">Save remark</button></div>' +
-      hint('Only staff see this. Save it, then open a NELOS case and decide.'));
+      '');
   }
 
   // 2. NELOS case numbers, keyed by hand. One NELOS knows links to it.
@@ -1089,21 +1089,20 @@ function msgIssueCardHtmlInner(m) {
         '<div style="display:flex;gap:.4rem;margin-top:.35rem;flex-wrap:wrap;">' +
           '<input class="form-input" id="mmsg-nelos-no" placeholder="e.g. NLS-0280" style="max-width:180px;" onkeydown="if(event.key===\'Enter\'){event.preventDefault();addNelosCaseNo();}">' +
           '<button class="btn btn-outline btn-sm" id="mmsg-nelos-add" onclick="addNelosCaseNo()">Add</button></div>' +
-        hint('Key the NELOS case number. A number NELOS has links to that case. Add as many as needed.') + '</div></div>'
-    : step(2, false, '<span style="color:var(--ink4);">NELOS case number</span>', hint('Save the remark first.'));
+        '</div></div>'
+    : step(2, false, '<span style="color:var(--ink4);">NELOS case number</span>', '');
 
   // 3. Decision
   var dec;
   var seen = '<span class="badge badge-green" style="font-size:10px;">Customer sees</span>';
   if (m.issue_decision === 'approved' && !m.ex_al_number) {
-    // Approved with no replacement AL: the office opens a GDA instead, so
-    // no DO will ever solve this case. It is closed with Solve Case.
-    dec = step(3, true, 'Approved — no AL ' + seen,
-      (m.issue_qty ? '<div style="font-size:13px;margin-top:.2rem;"><strong>' + Number(m.issue_qty).toLocaleString('en-MY') + '</strong> seedlings approved</div>' : '') +
+    // Approved with a GDA opened off the case DO, or with no action at all.
+    // Neither creates an AL, so the case is closed with Solve Case.
+    var who = (m.issue_decided_by ? esc(m.issue_decided_by) : '') + (m.issue_decided_by && m.issue_decided_at ? ' · ' : '') + (m.issue_decided_at ? msgWhen(m.issue_decided_at) : '');
+    dec = step(3, true, (m.issue_gda ? 'Approved — GDA opened ' : 'Approved — No action required ') + seen,
+      (m.issue_gda && m.issue_qty ? '<div style="font-size:13px;margin-top:.2rem;"><strong>' + Number(m.issue_qty).toLocaleString('en-MY') + '</strong> seedlings · GDA <strong>' + esc(m.issue_gda) + '</strong></div>' : '') +
       (m.issue_note ? '<div style="font-size:12.5px;margin-top:.2rem;white-space:pre-wrap;">' + esc(m.issue_note) + '</div>' : '') +
-      '<div style="font-size:12px;color:var(--ink3);">GDA <strong>' + esc(m.issue_gda || 'not keyed') + '</strong>' +
-      (m.issue_decided_by ? ' · ' + esc(m.issue_decided_by) : '') + (m.issue_decided_at ? ' · ' + msgWhen(m.issue_decided_at) : '') + '</div>' +
-      (m.status === 'Resolved' ? '' : '<div style="font-size:12px;margin-top:.2rem;color:var(--amber);">No AL was created. Press Solve Case once the GDA is done.</div>'));
+      (who ? hint(who) : ''));
   } else if (m.issue_decision === 'approved') {
     dec = step(3, true, 'Approved ' + seen,
       '<div style="font-size:13px;margin-top:.2rem;">Replace <strong>' + Number(m.issue_qty || 0).toLocaleString('en-MY') + '</strong> seedlings</div>' +
@@ -1111,14 +1110,14 @@ function msgIssueCardHtmlInner(m) {
       '<div style="font-size:12px;color:var(--ink3);">Replacement AL <strong>' + esc(m.ex_al_number || '') + '</strong>' +
       (m.issue_decided_by ? ' · ' + esc(m.issue_decided_by) : '') + (m.issue_decided_at ? ' · ' + msgWhen(m.issue_decided_at) : '') + '</div>' +
       '<div style="font-size:12px;margin-top:.2rem;' + (m.collected_at ? 'color:var(--green);' : 'color:var(--amber);') + '">' +
-      (m.collected_at ? 'Seedlings collected on ' + fmtDate(m.collected_at) + '. Case solved automatically.' : 'Waiting for the customer to collect. The case solves itself once all are on a DO.') + '</div>');
+      (m.collected_at ? 'Collected ' + fmtDate(m.collected_at) : 'Waiting for collection') + '</div>');
   } else if (m.issue_decision === 'rejected') {
     var why = msgRejectReason();
     dec = '<div class="msg-issue-row"><span class="msg-issue-tick rej">✕</span><div style="flex:1;"><strong>Rejected</strong> ' + seen +
       '<div style="font-size:13px;margin-top:.2rem;">Reason: ' + (why ? esc(why) : '—') + '</div>' +
       hint((m.issue_decided_by ? esc(m.issue_decided_by) + ' · ' : '') + (m.issue_decided_at ? msgWhen(m.issue_decided_at) : '')) + '</div></div>';
   } else if (!hasRemark) {
-    dec = step(3, false, '<span style="color:var(--ink4);">Decision</span>', hint('Save the remark first.'));
+    dec = step(3, false, '<span style="color:var(--ink4);">Decision</span>', '');
   } else {
     dec = step(3, false, 'Decision',
       '<div class="msg-issue-decide" style="margin-top:.3rem;">' +
@@ -1127,25 +1126,21 @@ function msgIssueCardHtmlInner(m) {
           '<label style="display:flex;gap:.35rem;align-items:center;cursor:pointer;"><input type="radio" name="mmsg-dec" value="rejected" onchange="msgDecisionPicked()"> Rejected</label>' +
         '</div>' +
         '<div id="mmsg-dec-approved" style="display:none;margin-top:.4rem;">' +
-          '<label class="msg-field-label">Settle it with</label>' +
-          '<div style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:.35rem;">' +
-            '<label style="display:flex;gap:.35rem;align-items:center;cursor:pointer;"><input type="radio" name="mmsg-ap-mode" value="al" checked onchange="msgApModePicked()"> A replacement AL (EA-)</label>' +
-            '<label style="display:flex;gap:.35rem;align-items:center;cursor:pointer;"><input type="radio" name="mmsg-ap-mode" value="gda" onchange="msgApModePicked()"> No AL, I will open a GDA</label>' +
+          '<label class="msg-field-label">Open</label>' +
+          '<div style="display:flex;flex-direction:column;gap:.3rem;margin-bottom:.4rem;">' +
+            '<label style="display:flex;gap:.35rem;align-items:center;cursor:pointer;"><input type="radio" name="mmsg-ap-mode" value="ea" checked onchange="msgApModePicked()"> An Exchange AL (EA-)</label>' +
+            '<label style="display:flex;gap:.35rem;align-items:center;cursor:pointer;"><input type="radio" name="mmsg-ap-mode" value="gda" onchange="msgApModePicked()"> A Goods Delivery Acknowledgement (GDA)</label>' +
+            '<label style="display:flex;gap:.35rem;align-items:center;cursor:pointer;"><input type="radio" name="mmsg-ap-mode" value="none" onchange="msgApModePicked()"> No action required</label>' +
           '</div>' +
-          '<label class="msg-field-label">Seedlings approved</label>' +
-          '<input class="form-input" id="mmsg-issue-qty" type="number" min="1" step="1" placeholder="Seedlings to replace" style="max-width:190px;">' +
-          '<div id="mmsg-ap-hint-al">' + hint('The customer sees this number. A replacement AL (EA-) is created for it.') + '</div>' +
-          '<div id="mmsg-ap-gda" style="display:none;">' + hint('Optional here. The customer sees this number. No AL is created.') +
-            '<label class="msg-field-label" style="margin-top:.4rem;">GDA number (optional)</label>' +
-            '<input class="form-input" id="mmsg-issue-gda" type="text" maxlength="40" placeholder="e.g. GDA-0012" style="max-width:190px;">' +
-            hint('For our own record. Close the case with Solve Case once the GDA is done.') + '</div>' +
-          '<label class="msg-field-label" style="margin-top:.4rem;">Details (optional)</label>' +
-          '<textarea class="form-input" id="mmsg-issue-approve-note" rows="2" placeholder="What is approved, for the customer"></textarea>' +
-          hint('The customer sees these details with the approval.') + '</div>' +
+          '<div id="mmsg-ap-ea">' +
+            '<label class="msg-field-label">Seedlings approved</label>' +
+            '<input class="form-input" id="mmsg-issue-qty" type="number" min="1" step="1" placeholder="Seedlings to replace" style="max-width:190px;"></div>' +
+          '<div id="mmsg-ap-gda" style="display:none;"><label class="msg-field-label">Seedlings short, by DO line</label><div id="mmsg-gda-lines" style="font-size:12.5px;">Loading…</div></div>' +
+          '<label class="msg-field-label" style="margin-top:.4rem;">Details to Customer (optional)</label>' +
+          '<textarea class="form-input" id="mmsg-issue-approve-note" rows="2" placeholder="What is approved, for the customer"></textarea></div>' +
         '<div id="mmsg-dec-rejected" style="display:none;margin-top:.4rem;">' +
           '<label class="msg-field-label">Reason</label>' +
-          '<textarea class="form-input" id="mmsg-issue-note" rows="2" placeholder="Why the whole case is rejected"></textarea>' +
-          hint('The customer sees this reason. The whole case is rejected.') + '</div>' +
+          '<textarea class="form-input" id="mmsg-issue-note" rows="2" placeholder="Why the whole case is rejected"></textarea></div>' +
         '<button class="btn btn-primary btn-sm" id="mmsg-decide" style="margin-top:.5rem;display:none;" onclick="decideOrderIssue()">Submit decision</button>' +
       '</div>');
   }
@@ -1197,11 +1192,50 @@ async function saveIssueRemark() {
   toast('Remark saved');
   await reloadCurrentMessage();
 }
+function msgApMode() { return (document.querySelector('input[name="mmsg-ap-mode"]:checked') || {}).value || 'ea'; }
 function msgApModePicked() {
-  var gda = ((document.querySelector('input[name="mmsg-ap-mode"]:checked') || {}).value === 'gda');
-  document.getElementById('mmsg-ap-gda').style.display = gda ? '' : 'none';
-  document.getElementById('mmsg-ap-hint-al').style.display = gda ? 'none' : '';
-  var q = document.getElementById('mmsg-issue-qty'); if (q) q.placeholder = gda ? 'Seedlings approved' : 'Seedlings to replace';
+  var v = msgApMode();
+  document.getElementById('mmsg-ap-ea').style.display = v === 'ea' ? '' : 'none';
+  document.getElementById('mmsg-ap-gda').style.display = v === 'gda' ? '' : 'none';
+  if (v === 'gda') msgLoadGdaLines();
+}
+// The GDA is opened off the case DO, line by line, the way the GDA page in
+// the AI system writes it. The database reads the DO (staff only).
+var MSG_GDA = null;
+async function msgLoadGdaLines() {
+  var m = MSG_CURRENT; var box = document.getElementById('mmsg-gda-lines');
+  if (!m || !box) return;
+  if (MSG_GDA && MSG_GDA.id === m.id) { msgDrawGdaLines(); return; }
+  box.textContent = 'Loading…';
+  var r = await sb.rpc('salesweb_issue_do_lines', { p_id: m.id });
+  if (MSG_CURRENT !== m) return;
+  if (r.error) {
+    box.innerHTML = '<span style="color:var(--red,#b91c1c);">' + esc(/could not find the function|schema cache/i.test(r.error.message || '') ? 'Run RUN_ME_order_issue_open_gda.sql in Supabase first.' : r.error.message) + '</span>';
+    MSG_GDA = null; return;
+  }
+  MSG_GDA = { id: m.id, d: r.data || {} };
+  msgDrawGdaLines();
+}
+function msgDrawGdaLines() {
+  var box = document.getElementById('mmsg-gda-lines'); if (!box || !MSG_GDA) return;
+  var d = MSG_GDA.d, bad = function (t) { return '<span style="color:var(--red,#b91c1c);">' + esc(t) + '</span>'; };
+  if (!d.do_number) { box.innerHTML = bad('This case names no DO, so no GDA can be opened off it.'); return; }
+  if (!d.found) { box.innerHTML = bad('DO ' + d.do_number + ' is not in the system.'); return; }
+  if (d.cancelled) { box.innerHTML = bad('DO ' + d.do_number + ' is cancelled.'); return; }
+  if (d.gda_number) { box.innerHTML = bad('DO ' + d.do_number + ' already has ' + d.gda_number + '. One DO has one GDA.'); return; }
+  var lines = d.lines || [];
+  if (!lines.length) { box.innerHTML = bad('DO ' + d.do_number + ' has no lines.'); return; }
+  var one = lines.length === 1;
+  box.innerHTML = '<div style="color:var(--ink3);margin-bottom:.25rem;">DO <strong>' + esc(d.do_number) + '</strong></div>' + lines.map(function (l) {
+    var label = [l.plot, l.breed, l.batch ? 'Batch ' + l.batch : ''].filter(Boolean).map(esc).join(' · ');
+    return '<div class="mmsg-gda-line" data-line="' + l.line + '" style="display:flex;gap:.5rem;align-items:center;padding:.2rem 0;flex-wrap:wrap;">' +
+      '<label style="display:flex;gap:.35rem;align-items:center;cursor:pointer;flex:1;min-width:180px;"><input type="checkbox" class="mmsg-gda-tick"' + (one ? ' checked' : '') + ' onchange="msgGdaTick(this)"> ' + label + ' <span style="color:var(--ink4);">(DO ' + Number(l.qty || 0).toLocaleString('en-MY') + ')</span></label>' +
+      '<input class="form-input mmsg-gda-qty" type="number" min="1" step="1" placeholder="Qty short" style="max-width:120px;"' + (one ? '' : ' disabled') + '></div>';
+  }).join('');
+}
+function msgGdaTick(cb) {
+  var q = cb.closest('.mmsg-gda-line').querySelector('.mmsg-gda-qty');
+  q.disabled = !cb.checked; if (cb.checked) q.focus(); else q.value = '';
 }
 function msgDecisionPicked() {
   var v = (document.querySelector('input[name="mmsg-dec"]:checked') || {}).value;
@@ -1275,19 +1309,40 @@ async function decideOrderIssue(decision) {
   var note = noteEl ? noteEl.value.trim() : '';
   var apNoteEl = document.getElementById('mmsg-issue-approve-note');
   var apNote = apNoteEl ? apNoteEl.value.trim() : '';
-  var noAl = decision === 'approved' && ((document.querySelector('input[name="mmsg-ap-mode"]:checked') || {}).value === 'gda');
-  if (noAl) {
-    var gdaEl = document.getElementById('mmsg-issue-gda');
-    var gda = gdaEl ? gdaEl.value.trim() : '';
-    if (qtyEl && qtyEl.value.trim() && !(qty > 0)) { toast('Seedlings approved must be 1 or more, or left empty', 'error'); qtyEl.focus(); return; }
-    if (!confirm('Approve ' + m.ref + ' WITHOUT a replacement AL?\n\nNo AL is created' + (gda ? ' (GDA ' + gda + ')' : '') + '. Close the case with Solve Case once the GDA is done. It cannot be undone from here.')) return;
-    var b0 = document.getElementById('mmsg-decide'); if (b0) { b0.disabled = true; b0.textContent = 'Saving…'; }
-    var r0 = await sb.rpc('salesweb_approve_order_issue_no_al', { p_id: m.id, p_qty: qty > 0 ? qty : null, p_gda: gda || null, p_note: apNote || null });
-    if (r0.error) {
-      var msg0 = /could not find the function|schema cache/i.test(r0.error.message) ? 'Run RUN_ME_order_issue_approve_without_al.sql in Supabase first.' : r0.error.message;
-      toast('Error: ' + msg0, 'error'); await reloadCurrentMessage(); return;
+  var mode = decision === 'approved' ? msgApMode() : '';
+  if (mode === 'gda') {
+    var picked = [], bad = null;
+    document.querySelectorAll('.mmsg-gda-line').forEach(function (row) {
+      if (!row.querySelector('.mmsg-gda-tick').checked) return;
+      var qEl = row.querySelector('.mmsg-gda-qty'), q = parseInt(qEl.value, 10);
+      if (!(q > 0)) { bad = bad || qEl; return; }
+      picked.push({ line: Number(row.getAttribute('data-line')), qty: q });
+    });
+    if (bad) { toast('Key the seedlings short on each ticked line', 'error'); bad.focus(); return; }
+    if (!picked.length) { toast('Tick the DO line that was short and key how many', 'error'); return; }
+    var tot = picked.reduce(function (t, x) { return t + x.qty; }, 0);
+    var doNo = (MSG_GDA && MSG_GDA.d && MSG_GDA.d.do_number) || m.do_number || '';
+    if (!confirm('Approve ' + m.ref + ' and open GDA-' + doNo + ' for ' + tot + ' seedlings?\n\nNo AL is created. It cannot be undone from here.')) return;
+    var b1 = document.getElementById('mmsg-decide'); if (b1) { b1.disabled = true; b1.textContent = 'Saving…'; }
+    var r1 = await sb.rpc('salesweb_approve_order_issue_gda', { p_id: m.id, p_lines: picked, p_note: apNote || null });
+    if (r1.error) {
+      toast('Error: ' + (/could not find the function|schema cache/i.test(r1.error.message) ? 'Run RUN_ME_order_issue_open_gda.sql in Supabase first.' : r1.error.message), 'error');
+      MSG_GDA = null; await reloadCurrentMessage(); return;
     }
-    toast('Approved without an AL' + (gda ? ' · GDA ' + gda.toUpperCase() : ''));
+    MSG_GDA = null;
+    toast('Approved. ' + r1.data + ' opened');
+    await reloadCurrentMessage();
+    return;
+  }
+  if (mode === 'none') {
+    if (!confirm('Approve ' + m.ref + ' with no action required?\n\nNo AL and no GDA is opened. It cannot be undone from here.')) return;
+    var b0 = document.getElementById('mmsg-decide'); if (b0) { b0.disabled = true; b0.textContent = 'Saving…'; }
+    var r0 = await sb.rpc('salesweb_approve_order_issue_no_al', { p_id: m.id, p_qty: null, p_gda: null, p_note: apNote || null });
+    if (r0.error) {
+      toast('Error: ' + (/could not find the function|schema cache/i.test(r0.error.message) ? 'Run RUN_ME_order_issue_approve_without_al.sql in Supabase first.' : r0.error.message), 'error');
+      await reloadCurrentMessage(); return;
+    }
+    toast('Approved. No action required');
     await reloadCurrentMessage();
     return;
   }

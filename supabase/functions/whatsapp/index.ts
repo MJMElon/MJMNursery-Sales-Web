@@ -58,7 +58,26 @@ const EVENTS: Record<string, { fields: string[]; samples: Record<string, string>
     fields: ['customer_name', 'case_ref', 'staff_name', 'staff_phone'],
     samples: { customer_name: 'Tan Ah Kow', case_ref: 'MSG-00042', staff_name: 'Mei Ling', staff_phone: '+60123456789' },
   },
+  issue_approved: {
+    fields: ['customer_name', 'case_ref', 'outcome', 'details'],
+    samples: { customer_name: 'Tan Ah Kow', case_ref: 'MSG-00042', outcome: '3 seedlings approved. Book your collection with Order No. ZQXDV3 at collect.mjmnursery.com', details: 'We will send them with your next collection' },
+  },
+  issue_rejected: {
+    fields: ['customer_name', 'case_ref', 'reason'],
+    samples: { customer_name: 'Tan Ah Kow', case_ref: 'MSG-00042', reason: 'The seedlings were counted complete at loading' },
+  },
 }
+
+// What the customer is told about an Order Issue decision. Same wording as
+// msgIssueOutcome() in public/admin-messages.js, change both.
+function issueOutcome(m: any): string {
+  const qty = Number(m.issue_qty || 0).toLocaleString('en-MY')
+  if (m.ex_al_number) return `${qty} seedlings will be replaced. Book your collection with Order No. ${m.ex_al_number} at collect.mjmnursery.com`
+  if (m.issue_qty && m.order_number) return `${qty} seedlings approved. Book your collection with Order No. ${m.order_number} at collect.mjmnursery.com`
+  if (m.issue_qty) return `${qty} seedlings approved. Our team will contact you to arrange this`
+  return 'No further action is needed'
+}
+const REJECT_PRE = 'Order issue REJECTED. '
 
 // Malaysian numbers as WhatsApp wants them: digits only, country code first.
 // Same rule as waNumber() in public/admin-messages.js — change both.
@@ -102,7 +121,7 @@ Deno.serve(async (req) => {
     const input = await req.json().catch(() => ({}))
     const action = String(input.action || '')
 
-    const gate = action === 'send_case' ? 'salesweb_is_message_staff' : 'salesweb_can_manage_whatsapp'
+    const gate = (action === 'send_case' || action === 'send_issue_decision') ? 'salesweb_is_message_staff' : 'salesweb_can_manage_whatsapp'
     const { data: allowed } = await asCaller.rpc(gate)
     if (allowed !== true) return json({ error: 'not allowed' }, 403)
 
@@ -274,6 +293,59 @@ Deno.serve(async (req) => {
         return json({ ok: false, error: r.error })
       }
       await record('sent', r.id, `WhatsApp sent to customer (+${to}): case assigned to ${msg.assigned_name}`, extra)
+      return json({ ok: true })
+    }
+
+    // ── Messages tab: an Order Issue was decided ─────────────────
+    if (action === 'send_issue_decision') {
+      const id = String(input.id || '')
+      if (!id) return json({ error: 'id required' }, 400)
+      const { data: msg, error } = await sb.from('salesweb_messages')
+        .select('id, ref, name, phone, subject, order_number, issue_decision, issue_qty, ex_al_number, issue_gda, issue_note').eq('id', id).maybeSingle()
+      if (error) return json({ error: error.message }, 500)
+      if (!msg) return json({ error: 'message not found' }, 404)
+      const decision = msg.issue_decision
+      if (decision !== 'approved' && decision !== 'rejected') return json({ error: 'the case has no decision yet' }, 400)
+      const key = decision === 'approved' ? 'issue_approved' : 'issue_rejected'
+      const to = waNumber(msg.phone)
+      const record = async (status: string, detail: string, eventBody: string, extra: Record<string, unknown> = {}) => {
+        await sb.from('salesweb_message_events').insert({
+          message_id: id, kind: 'whatsapp', body: eventBody, actor_id: caller.id, actor_name: actorName,
+        })
+        await log({ event_key: key, to_phone: to || msg.phone, status, detail, ref_type: 'message', ref_id: msg.ref, ...extra })
+      }
+      const label = decision === 'approved' ? 'decision (approved)' : 'decision (rejected)'
+      const { data: evRow } = await sb.from('salesweb_wa_events').select('enabled, template_name, template_lang').eq('key', key).maybeSingle()
+      if (!evRow?.enabled) {
+        await record('disabled', 'switched off on the WhatsApp tab', `WhatsApp not sent: the ${label} message is switched off on the WhatsApp tab`)
+        return json({ ok: false, disabled: true })
+      }
+      if (to.length < 10) {
+        await record('failed', 'customer gave no usable phone number', 'WhatsApp not sent: the customer gave no usable phone number')
+        return json({ ok: false, error: 'customer has no usable phone number' })
+      }
+      if (missing.length) {
+        await record('not_configured', 'WhatsApp API not set up yet', 'WhatsApp API not set up yet: customer was not messaged about the decision')
+        return json({ ok: false, not_configured: true })
+      }
+      let reason = ''
+      if (decision === 'rejected') {
+        const { data: evs } = await sb.from('salesweb_message_events').select('body, created_at')
+          .eq('message_id', id).eq('kind', 'note').like('body', REJECT_PRE + '%').order('created_at', { ascending: false }).limit(1)
+        reason = evs?.[0]?.body ? String(evs[0].body).slice(REJECT_PRE.length) : ''
+      }
+      const values: Record<string, string> = decision === 'approved'
+        ? { customer_name: msg.name, case_ref: msg.ref, outcome: issueOutcome(msg), details: String(msg.issue_note || '').trim() || '-' }
+        : { customer_name: msg.name, case_ref: msg.ref, reason: reason || '-' }
+      const name = evRow.template_name || key
+      const lang = evRow.template_lang || 'en'
+      const r = await sendTemplate(to, name, lang, EVENTS[key].fields, values)
+      const extra = { template_name: name, template_lang: lang, params: r.params, wa_message_id: r.ok ? r.id : null }
+      if (!r.ok) {
+        await record('failed', r.error, 'WhatsApp to customer failed: ' + r.error, extra)
+        return json({ ok: false, error: r.error })
+      }
+      await record('sent', r.id, `WhatsApp sent to customer (+${to}): ${label}`, extra)
       return json({ ok: true })
     }
 

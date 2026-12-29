@@ -126,15 +126,20 @@ export default function InformationPage() {
             <div style={css(cardStyle)}>
               <p style={css('background:var(--green-pale);color:var(--green-dark);padding:1rem 1.5rem;border-radius:10px;font-weight:500;margin-bottom:1.5rem;')}>We honor the committed price and reservation within the valid collection period. Please review our non-refund policy before making any purchases.</p>
               <h3 style={css(h3First)}>1. Order Confirmation</h3>
-              <p>To secure your order for ready stock, we require full payment before collection. For pre-orders, a 10% deposit is necessary, and full payment must be made before collecting your oil palm seedlings.</p>
-              <h3 style={css(h3Next)}>2. Non-Refundable Payment / Deposit</h3>
-              <p>All payments / deposits made towards oil palm seedlings are non-refundable. Once a payment has been made, it cannot be refunded for any reason. We allocate resources and reserve seedlings specifically for your order — it is non-transferable and non-refundable.</p>
-              <h3 style={css(h3Next)}>3. Scheduled Collection</h3>
-              <p>Customers must collect seedlings on the scheduled date. Failure to collect may result in forfeiture of payment and cancellation of the order.</p>
+              <p>To confirm and secure your order for oil palm seedlings, whether for ready stock or pre-orders, full payment is required prior to order confirmation and allocation. MJM Nursery does not accept deposits or offer credit terms.</p>
+              <h3 style={css(h3Next)}>2. Non-Refundable Payment</h3>
+              <p>All payments made towards oil palm seedlings are non-refundable and non-transferable once received, including orders cancelled by the customer before collection. Any exception is reviewed case by case by MJM Nursery management, as stated in our Return &amp; Exchange Policy. We allocate resources and reserve seedlings specifically for your order.</p>
+              <h3 style={css(h3Next)}>3. Valid Collection Period &amp; Scheduled Collection</h3>
+              <p>The valid collection period is:</p>
+              <ul style={css('margin:.5rem 0 .5rem 1.4rem;padding:0;')}>
+                <li>Ready stock: within 1 month from the order date.</li>
+                <li>Pre-orders: within the collection month stated on the order / Approval Letter, with all seedlings collected by the last day of that month.</li>
+              </ul>
+              <p>Customers must collect seedlings on the scheduled date and within the valid collection period. Failure to collect within the valid collection period will result in cancellation of the order and forfeiture of payment.</p>
               <h3 style={css(h3Next)}>4. Change of Collection Date</h3>
-              <p>Rescheduling may require additional payment for any price difference, subject to availability. Additional payment must be made before a new date is confirmed.</p>
-              <h3 style={css(h3Next)}>5. Final Payment</h3>
-              <p>Deposits will be automatically deducted from the total invoice amount during final payment.</p>
+              <p>Rescheduling requests must be submitted at least 3 days prior to the scheduled collection date and are subject to availability. The new date must fall within the valid collection period unless approved by MJM Nursery management, and any applicable price difference must be cleared before a new collection date is confirmed.</p>
+              <h3 style={css(h3Next)}>5. Payment Clearance &amp; Force Majeure</h3>
+              <p>All payments must be received and cleared by our finance team before collection release. In the event of force majeure, extreme weather, natural disasters, or agricultural factors beyond our reasonable control affecting delivery, MJM Nursery may adjust the collection schedule or arrange an alternative batch, which may be of a different breed, without liability. Where a breed is specified on the order and an alternative breed is arranged, the order will be updated before collection. Payments remain non-refundable as stated in Clause 2.</p>
             </div>
           </div>
 

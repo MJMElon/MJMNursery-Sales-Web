@@ -132,8 +132,8 @@ export default function InformationPage() {
               <h3 style={css(h3Next)}>3. Valid Collection Period &amp; Scheduled Collection</h3>
               <p>The valid collection period is:</p>
               <ul style={css('margin:.5rem 0 .5rem 1.4rem;padding:0;')}>
-                <li>Ready stock: within 1 month from the order date.</li>
-                <li>Pre-orders: within the collection month stated on the order / Approval Letter, with all seedlings collected by the last day of that month.</li>
+                <li>Ready stock and reserved orders (&quot;Oil Palm Seedling - Reserved&quot;): within 1 month from the order date.</li>
+                <li>Pre-orders: within the seedling month shown in the product name on the order (for example, &quot;Oil Palm Seedling — January 2027&quot;), with all seedlings collected by the last day of that month.</li>
               </ul>
               <p>Customers must collect seedlings on the scheduled date and within the valid collection period. Failure to collect within the valid collection period will result in cancellation of the order and forfeiture of payment.</p>
               <h3 style={css(h3Next)}>4. Change of Collection Date</h3>
